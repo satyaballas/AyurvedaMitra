@@ -1,0 +1,93 @@
+import os
+
+os.environ["AYURVEDAMITRA_USE_LLM"] = "0"
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from ayurvedamitra.main import app  # noqa: E402
+from ayurvedamitra.schemas import Profile  # noqa: E402
+from ayurvedamitra.validator import check_text, validate  # noqa: E402
+
+PROFILE = {"daily_kcal_target": 2000, "protein_g_target": 60, "prakriti": ["pitta"]}
+
+
+def _client():
+    return TestClient(app)
+
+
+def test_totals_are_deterministic():
+    with _client() as c:
+        r = c.post("/nutrition/totals", json={"meals": [
+            {"food_id": "idli", "servings": 2, "eaten_at": "2026-12-07T08:00:00"},
+            {"food_id": "sambar", "servings": 1, "eaten_at": "2026-12-07T08:00:00"},
+        ]})
+    assert r.status_code == 200
+    assert r.json()["kcal"] == 440.0  # 2 x 150 + 140
+
+
+def test_log_then_recommend_flow():
+    with _client() as c:
+        r = c.post("/recommend", json={
+            "profile": PROFILE,
+            "meals_today": [{"food_id": "poha", "servings": 1, "eaten_at": "2026-12-07T08:30:00"}],
+            "now": "2026-12-07T12:30:00",
+        })
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["slot"] == "lunch"
+    assert body["consumed"]["kcal"] == 250
+    assert len(body["recommendations"]) == 3
+    assert all(rec["explanation"] for rec in body["recommendations"])
+    assert body["validation"]["passed"]
+
+
+def test_allergy_and_jain_are_hard_constraints():
+    profile = {**PROFILE, "diet": "jain", "allergies": ["dairy", "gluten"]}
+    with _client() as c:
+        body = c.post("/recommend", json={"profile": profile, "meals_today": [],
+                                          "now": "2026-12-07T13:00:00", "top_k": 5}).json()
+    from ayurvedamitra.catalogue import load_foods
+    foods = load_foods()
+    for rec in body["recommendations"]:
+        f = foods[rec["food_id"]]
+        assert not {"dairy", "gluten"} & set(f["allergens"])
+        assert not {"onion_garlic", "root_veg", "meat", "fish", "egg"} & set(f["contains"])
+
+
+def test_viruddha_excludes_fish_after_milk():
+    with _client() as c:
+        body = c.post("/recommend", json={
+            "profile": {**PROFILE, "prakriti": []},
+            "meals_today": [{"food_id": "turmeric_milk", "eaten_at": "2026-12-07T11:30:00"}],
+            "now": "2026-12-07T12:30:00", "top_k": 5,
+        }).json()
+    assert "fish_curry" not in [r["food_id"] for r in body["recommendations"]]
+    assert any(e["food_id"] == "fish_curry" and "VIR-01" in e["reason"] for e in body["excluded_sample"]) \
+        or body["excluded_count"] >= 1
+
+
+def test_no_curd_rice_at_dinner():
+    with _client() as c:
+        body = c.post("/recommend", json={"profile": PROFILE, "meals_today": [],
+                                          "now": "2026-12-07T20:00:00", "top_k": 5}).json()
+    assert body["slot"] == "dinner"
+    assert "curd_rice" not in [r["food_id"] for r in body["recommendations"]]
+
+
+def test_validator_rejects_medical_claims_and_made_up_numbers():
+    assert check_text("This dish cures acidity.", {300})
+    assert check_text("About 999 kcal.", {300})
+    assert not check_text("About 300 kcal, a light pick.", {300})
+
+
+def test_validator_replaces_bad_llm_text_and_bad_citations():
+    rec = {"food_id": "moong_dal", "name": "Moong dal", "serving": "1 cup", "nutrition": {"kcal": 180, "protein_g": 12},
+           "matched_rules": [{"id": "PRK-P-01", "text": "cooling", "weight": 1.0}],
+           "explanation": "Moong dal treats inflammation.", "explanation_source": "llm", "cited_rule_ids": ["XYZ"]}
+    from datetime import datetime
+    state = {"profile": Profile(), "meals_today": [], "now": datetime(2026, 12, 7, 13), "recommendations": [rec],
+             "slot": "lunch", "slot_kcal_target": 500, "remaining": {"kcal": 1500}, "consumed": {"kcal": 500},
+             "targets": {"kcal": 2000}}
+    kept, issues = validate(state)
+    assert kept[0]["explanation_source"] == "template"
+    assert issues

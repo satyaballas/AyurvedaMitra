@@ -1,0 +1,95 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
+
+import 'models.dart';
+
+/// On-device storage: the food catalogue and meal logs live in SQLite, so logging and
+/// daily totals work offline. The profile and settings live in shared preferences.
+class Store {
+  Store._(this._db, this._prefs, this.foods);
+
+  final Database _db;
+  final SharedPreferences _prefs;
+  final Map<String, Food> foods;
+
+  // Reaches the PC's backend through `adb reverse tcp:8000 tcp:8000` (USB, wireless debugging or emulator).
+  // Without adb, set the PC's LAN address in Profile -> Server.
+  static const defaultApiUrl = 'http://127.0.0.1:8000';
+
+  static Future<Store> open() async {
+    final db = await openDatabase(
+      p.join(await getDatabasesPath(), 'ayurvedamitra.db'),
+      version: 1,
+      onCreate: (db, _) async {
+        await db.execute('CREATE TABLE foods (id TEXT PRIMARY KEY, json TEXT NOT NULL)');
+        await db.execute('CREATE TABLE meals (id INTEGER PRIMARY KEY AUTOINCREMENT, food_id TEXT NOT NULL, '
+            'slot TEXT NOT NULL, servings REAL NOT NULL, eaten_at TEXT NOT NULL)');
+        await db.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)');
+      },
+    );
+    await _seedCatalogue(db);
+    final rows = await db.query('foods');
+    final foods = {
+      for (final r in rows) r['id'] as String: Food.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>)
+    };
+    return Store._(db, await SharedPreferences.getInstance(), foods);
+  }
+
+  /// Load the bundled catalogue into SQLite when it is new or its version changed.
+  static Future<void> _seedCatalogue(Database db) async {
+    final raw = jsonDecode(await rootBundle.loadString('assets/foods.json')) as Map<String, dynamic>;
+    final version = '${raw['catalogue_version']}';
+    final current = await db.query('meta', where: 'key = ?', whereArgs: ['catalogue_version']);
+    if (current.isNotEmpty && current.first['value'] == version) return;
+    await db.transaction((txn) async {
+      await txn.delete('foods');
+      for (final f in raw['foods'] as List) {
+        await txn.insert('foods', {'id': f['id'], 'json': jsonEncode(f)});
+      }
+      await txn.insert('meta', {'key': 'catalogue_version', 'value': version},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  List<Food> get foodList => foods.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+
+  Future<void> addMeal(MealLog m) => _db.insert('meals', m.toDb());
+
+  Future<void> deleteMeal(int id) => _db.delete('meals', where: 'id = ?', whereArgs: [id]);
+
+  Future<List<MealLog>> mealsOn(DateTime day) async {
+    final start = DateTime(day.year, day.month, day.day);
+    final end = start.add(const Duration(days: 1));
+    final rows = await _db.query('meals',
+        where: 'eaten_at >= ? AND eaten_at < ?',
+        whereArgs: [start.toIso8601String(), end.toIso8601String()],
+        orderBy: 'eaten_at');
+    return rows.map(MealLog.fromDb).toList();
+  }
+
+  Nutrients totals(List<MealLog> meals) {
+    final n = Nutrients();
+    for (final m in meals) {
+      final f = foods[m.foodId];
+      if (f != null) n.add(f, m.servings);
+    }
+    return n;
+  }
+
+  Profile get profile {
+    final s = _prefs.getString('profile');
+    return s == null ? Profile() : Profile.fromJson(jsonDecode(s) as Map<String, dynamic>);
+  }
+
+  Future<void> saveProfile(Profile p) => _prefs.setString('profile', p.encode());
+
+  bool get hasProfile => _prefs.containsKey('profile');
+
+  String get apiUrl => _prefs.getString('api_url') ?? defaultApiUrl;
+
+  Future<void> setApiUrl(String url) => _prefs.setString('api_url', url.trim().replaceAll(RegExp(r'/+$'), ''));
+}
