@@ -95,13 +95,13 @@ flutter run
 
 ## 4. Deploy the backend to Vercel (optional)
 
-The repo root is set up for Vercel: `api/index.py` serves the FastAPI app, `vercel.json` bundles `backend/` and `data/`, and the root `requirements.txt` lists the runtime packages.
+The repo root is set up for Vercel's FastAPI support: the root `app.py` exposes the app from `backend/ayurvedamitra`, and the root `requirements.txt` lists the runtime packages. The project's Root Directory must be the repo root (left empty), so that `data/` is deployed too.
 
 1. Create a secret app token (keep it private; you will type it into the app too):
    ```powershell
    -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 32 | % {[char]$_})
    ```
-2. At vercel.com, sign in with GitHub, then **Add New → Project → AyurvedaMitra**. Keep the root directory as the repo root and the framework preset as "Other".
+2. At vercel.com, sign in with GitHub, then **Add New → Project → AyurvedaMitra**. Leave **Root Directory** empty (the repo root). The framework preset will be FastAPI.
 3. Under **Environment Variables**, add:
    - `ANTHROPIC_API_KEY`: your Claude key.
    - `AYURVEDAMITRA_APP_TOKEN`: the token from step 1. **Required.** Without it, anyone who finds the URL can use your Claude key.

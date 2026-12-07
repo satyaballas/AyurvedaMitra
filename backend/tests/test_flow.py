@@ -173,6 +173,6 @@ def test_app_token_guards_everything_but_health(monkeypatch):
 
 def test_vercel_entry_point_imports():
     import importlib.util, pathlib
-    spec = importlib.util.spec_from_file_location("vercel_index", pathlib.Path(__file__).parents[2] / "api" / "index.py")
+    spec = importlib.util.spec_from_file_location("vercel_index", pathlib.Path(__file__).parents[2] / "app.py")
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     assert mod.app.title == "AyurvedaMitra API"
