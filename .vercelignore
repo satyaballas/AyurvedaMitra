@@ -1,0 +1,6 @@
+mobile/
+backend/.venv/
+backend/tests/
+backend/*.db
+**/__pycache__/
+tools/

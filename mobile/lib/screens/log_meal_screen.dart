@@ -37,12 +37,12 @@ class _LogMealScreenState extends State<LogMealScreen> {
   @override
   void initState() {
     super.initState();
-    Api(widget.store.apiUrl).capabilities().then((c) {
+    Api(widget.store.apiUrl, widget.store.apiToken).capabilities().then((c) {
       if (mounted) setState(() => _llm = c == null ? null : c['llm'] == true);
     });
   }
 
-  Api get _api => Api(widget.store.apiUrl);
+  Api get _api => Api(widget.store.apiUrl, widget.store.apiToken);
 
   Future<void> _review(List<DraftItem> items, {String? note}) async {
     if (items.isEmpty) {

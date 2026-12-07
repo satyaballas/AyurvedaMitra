@@ -1,11 +1,14 @@
 """FastAPI app for AyurvedaMitra."""
 from __future__ import annotations
 
+import hmac
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 load_dotenv()
 
@@ -32,6 +35,22 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="AyurvedaMitra API", version="0.1.0", lifespan=lifespan)
+
+OPEN_PATHS = {"/health"}
+
+
+@app.middleware("http")
+async def require_app_token(request: Request, call_next):
+    """When AYURVEDAMITRA_APP_TOKEN is set (always, on a public host), every call except /health needs it.
+
+    This stops strangers who find the URL from spending the Claude key behind /parse-meal and /recognize-photo.
+    """
+    expected = os.environ.get("AYURVEDAMITRA_APP_TOKEN", "")
+    if expected and request.url.path not in OPEN_PATHS:
+        given = request.headers.get("x-app-token", "")
+        if not hmac.compare_digest(given.encode(), expected.encode()):
+            return JSONResponse({"detail": "bad_app_token"}, status_code=401)
+    return await call_next(request)
 
 
 @app.get("/health")

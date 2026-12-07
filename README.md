@@ -93,6 +93,23 @@ flutter run
 2. **Today → Log meal.** Search "poha", tap it, pick the servings and slot, and add it. The totals update straight away, even offline.
 3. **What should I eat next?** You get three dishes with nutrition, an explanation and rule chips. Tap a chip to see the rule's text and source.
 
+## 4. Deploy the backend to Vercel (optional)
+
+The repo root is set up for Vercel: `api/index.py` serves the FastAPI app, `vercel.json` bundles `backend/` and `data/`, and the root `requirements.txt` lists the runtime packages.
+
+1. Create a secret app token (keep it private; you will type it into the app too):
+   ```powershell
+   -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 32 | % {[char]$_})
+   ```
+2. At vercel.com, sign in with GitHub, then **Add New → Project → AyurvedaMitra**. Keep the root directory as the repo root and the framework preset as "Other".
+3. Under **Environment Variables**, add:
+   - `ANTHROPIC_API_KEY`: your Claude key.
+   - `AYURVEDAMITRA_APP_TOKEN`: the token from step 1. **Required.** Without it, anyone who finds the URL can use your Claude key.
+4. Deploy, then open `https://<project>.vercel.app/health`. It should show `{"status":"ok"}`.
+5. In the app, go to **Profile**, set **Backend address** to `https://<project>.vercel.app` and **App token** to the token, then tap **Test**.
+
+On Vercel the recommendation log is written to `/tmp` and is lost between cold starts; it is a debugging aid only.
+
 ## Data status
 
 - **Nutrition (`data/foods.json`)**

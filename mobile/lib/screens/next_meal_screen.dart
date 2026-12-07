@@ -36,7 +36,7 @@ class _NextMealScreenState extends State<NextMealScreen> {
     try {
       final now = DateTime.now();
       final meals = await widget.store.mealsOn(now);
-      final r = await Api(widget.store.apiUrl).recommend(widget.store.profile, meals, widget.store.foods, now);
+      final r = await Api(widget.store.apiUrl, widget.store.apiToken).recommend(widget.store.profile, meals, widget.store.foods, now);
       if (mounted) setState(() => _result = r);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);

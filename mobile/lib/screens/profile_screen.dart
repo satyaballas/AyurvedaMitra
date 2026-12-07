@@ -19,6 +19,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final _kcal = TextEditingController(text: '${_p.dailyKcal}');
   late final _protein = TextEditingController(text: '${_p.proteinG}');
   late final _api = TextEditingController(text: widget.store.apiUrl);
+  late final _token = TextEditingController(text: widget.store.apiToken);
+  bool _showToken = false;
   String? _serverStatus;
 
   Future<void> _save() async {
@@ -28,6 +30,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ..proteinG = (int.tryParse(_protein.text) ?? 60).clamp(10, 300);
     await widget.store.saveProfile(_p);
     await widget.store.setApiUrl(_api.text);
+    await widget.store.setApiToken(_token.text);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved')));
     widget.onSaved();
@@ -35,10 +38,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _testServer() async {
     setState(() => _serverStatus = 'Checking...');
-    final caps = await Api(_api.text.trim()).capabilities();
+    final caps = await Api(_api.text.trim().replaceAll(RegExp(r'/+$'), ''), _token.text.trim()).capabilities();
     setState(() => _serverStatus = caps == null
         ? '❌ Not reachable'
-        : caps['llm'] == true
+        : caps['bad_token'] == true
+            ? '🔒 Reachable, but the app token is missing or wrong'
+            : caps['llm'] == true
             ? '✅ Connected · Claude on (photo + smart typing)'
             : '✅ Connected · Claude off (offline matching, no photo recognition)');
   }
@@ -113,8 +118,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
           controller: _api,
           decoration: InputDecoration(
             labelText: 'Backend address',
-            helperText: 'With adb reverse: http://127.0.0.1:8000 · Over Wi-Fi: http://<PC LAN IP>:8000',
+            helperText: 'Vercel: https://<project>.vercel.app · PC via adb: http://127.0.0.1:8000',
             suffixIcon: TextButton(onPressed: _testServer, child: const Text('Test')),
+          ),
+        ),
+        TextField(
+          controller: _token,
+          obscureText: !_showToken,
+          decoration: InputDecoration(
+            labelText: 'App token',
+            helperText: 'Same value as AYURVEDAMITRA_APP_TOKEN on the server (leave empty for your PC)',
+            suffixIcon: IconButton(
+              icon: Icon(_showToken ? Icons.visibility_off : Icons.visibility),
+              onPressed: () => setState(() => _showToken = !_showToken),
+            ),
           ),
         ),
         if (_serverStatus != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_serverStatus!)),

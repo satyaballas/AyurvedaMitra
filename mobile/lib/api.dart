@@ -18,12 +18,16 @@ class LlmUnavailable implements Exception {
 }
 
 class Api {
-  Api(this.baseUrl);
+  Api(this.baseUrl, [this.token = '']);
   final String baseUrl;
+  final String token;
+
+  Map<String, String> get _headers => {'Content-Type': 'application/json', if (token.isNotEmpty) 'X-App-Token': token};
 
   Future<Map<String, dynamic>?> capabilities() async {
     try {
-      final r = await http.get(Uri.parse('$baseUrl/capabilities')).timeout(const Duration(seconds: 5));
+      final r = await http.get(Uri.parse('$baseUrl/capabilities'), headers: _headers).timeout(const Duration(seconds: 15));
+      if (r.statusCode == 401) return {'bad_token': true};
       return r.statusCode == 200 ? jsonDecode(r.body) as Map<String, dynamic> : null;
     } catch (_) {
       return null;
@@ -34,7 +38,7 @@ class Api {
     final http.Response r;
     try {
       r = await http
-          .post(Uri.parse('$baseUrl$path'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body))
+          .post(Uri.parse('$baseUrl$path'), headers: _headers, body: jsonEncode(body))
           .timeout(timeout);
     } catch (e) {
       throw ApiException('Could not reach the AyurvedaMitra server at $baseUrl. '
@@ -42,6 +46,9 @@ class Api {
     }
     if (r.statusCode == 503 || r.statusCode == 502) {
       throw LlmUnavailable((jsonDecode(r.body) as Map)['detail']?.toString() ?? 'unavailable');
+    }
+    if (r.statusCode == 401) {
+      throw ApiException('The server refused the app token. Check "App token" in Profile matches the server.');
     }
     if (r.statusCode != 200) throw ApiException('Server error ${r.statusCode}: ${r.body}');
     return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;

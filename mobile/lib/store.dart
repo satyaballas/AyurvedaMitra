@@ -127,4 +127,8 @@ class Store {
   String get apiUrl => _prefs.getString('api_url') ?? defaultApiUrl;
 
   Future<void> setApiUrl(String url) => _prefs.setString('api_url', url.trim().replaceAll(RegExp(r'/+$'), ''));
+
+  /// Shared secret sent as X-App-Token; must match AYURVEDAMITRA_APP_TOKEN on the server (empty = none).
+  String get apiToken => _prefs.getString('api_token') ?? '';
+  Future<void> setApiToken(String t) => _prefs.setString('api_token', t.trim());
 }

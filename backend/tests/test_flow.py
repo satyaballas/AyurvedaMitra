@@ -160,3 +160,19 @@ def test_sattvic_day_is_balanced_and_empty_day_has_no_lean():
                      custom=CustomFood(name="Fruit bowl", kcal=150, triguna="sattvic"))]
     b = triguna_balance(day)
     assert b.lean == "sattvic" and b.sattvic == 1.0
+
+
+def test_app_token_guards_everything_but_health(monkeypatch):
+    monkeypatch.setenv("AYURVEDAMITRA_APP_TOKEN", "s3cret")
+    with _client() as c:
+        assert c.get("/health").status_code == 200
+        assert c.get("/capabilities").status_code == 401
+        assert c.get("/capabilities", headers={"X-App-Token": "wrong"}).status_code == 401
+        assert c.get("/capabilities", headers={"X-App-Token": "s3cret"}).status_code == 200
+
+
+def test_vercel_entry_point_imports():
+    import importlib.util, pathlib
+    spec = importlib.util.spec_from_file_location("vercel_index", pathlib.Path(__file__).parents[2] / "api" / "index.py")
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    assert mod.app.title == "AyurvedaMitra API"

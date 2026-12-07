@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 from functools import lru_cache
 from pathlib import Path
 
 DATA_DIR = Path(os.environ.get("AYURVEDAMITRA_DATA_DIR", Path(__file__).resolve().parents[2] / "data"))
-DB_PATH = Path(os.environ.get("AYURVEDAMITRA_DB", Path(__file__).resolve().parents[1] / "ayurvedamitra.db"))
+# On Vercel only /tmp is writable (and it is wiped between cold starts), so the log there is best-effort.
+_DEFAULT_DB = Path("/tmp/ayurvedamitra.db") if os.environ.get("VERCEL") else Path(__file__).resolve().parents[1] / "ayurvedamitra.db"
+DB_PATH = Path(os.environ.get("AYURVEDAMITRA_DB", _DEFAULT_DB))
 
 
 @lru_cache
@@ -59,9 +62,16 @@ def init_db() -> None:
 
 
 def log_recommendation(request_json: str, response_json: str) -> None:
-    con = sqlite3.connect(DB_PATH)
-    with con:
-        con.execute(
-            "INSERT INTO recommendation_log (request_json, response_json) VALUES (?,?)", (request_json, response_json)
-        )
-    con.close()
+    """Best-effort audit log; never fails the request (serverless hosts may skip startup or wipe /tmp)."""
+    try:
+        if not DB_PATH.exists():
+            init_db()
+        con = sqlite3.connect(DB_PATH)
+        with con:
+            con.execute(
+                "INSERT INTO recommendation_log (request_json, response_json) VALUES (?,?)",
+                (request_json, response_json),
+            )
+        con.close()
+    except sqlite3.Error as exc:
+        logging.getLogger(__name__).warning("recommendation log skipped: %s", exc)

@@ -1,0 +1,6 @@
+# Runtime dependencies for the Vercel deployment (local dev uses backend/requirements.txt).
+fastapi>=0.115
+pydantic>=2.7
+langgraph>=0.2
+anthropic>=0.75
+python-dotenv>=1.0
