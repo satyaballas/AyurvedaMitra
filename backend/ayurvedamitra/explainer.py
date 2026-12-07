@@ -11,7 +11,18 @@ import os
 
 log = logging.getLogger(__name__)
 
-MODEL = os.environ.get("AYURVEDAMITRA_MODEL", "claude-opus-5-5")
+# Cheapest current model by default; override with AYURVEDAMITRA_MODEL.
+MODEL = os.environ.get("AYURVEDAMITRA_MODEL", "claude-haiku-5-5")
+
+
+def cheap_request(**kwargs) -> dict:
+    """Shared low-cost settings: no thinking, low effort, structured JSON output."""
+    return {"model": MODEL, "thinking": {"type": "disabled"}, **kwargs}
+
+
+def explain_with_llm() -> bool:
+    """AI-written suggestion explanations are off unless AYURVEDAMITRA_LLM_EXPLAIN=1 (templates are free)."""
+    return os.environ.get("AYURVEDAMITRA_LLM_EXPLAIN", "0") == "1"
 
 SYSTEM = """You write short, friendly explanations for a personal Indian meal-suggestion app.
 You are given the next meal slot, the user's remaining nutrition budget for the day and up to five
@@ -70,15 +81,12 @@ def llm_explanations(context: dict) -> dict[str, dict]:
     import anthropic
 
     client = anthropic.Anthropic(timeout=45.0, max_retries=1)
-    response = client.beta.messages.create(
-        model=MODEL,
-        max_tokens=4000,
+    response = client.messages.create(**cheap_request(
+        max_tokens=1200,
         system=SYSTEM,
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
         messages=[{"role": "user", "content": json.dumps(context, ensure_ascii=False)}],
-    )
+    ))
     if response.stop_reason != "end_turn":
         raise RuntimeError(f"LLM stopped with {response.stop_reason}")
     text = next(b.text for b in response.content if b.type == "text")

@@ -11,7 +11,7 @@ from langgraph.graph import END, StateGraph
 from . import ayurveda, nutrition
 from .catalogue import load_foods
 from .constraints import violation
-from .explainer import llm_explanations, template_explanation
+from .explainer import explain_with_llm, llm_explanations, template_explanation
 from .schemas import MealEntry, Profile
 from .validator import validate
 
@@ -119,7 +119,7 @@ def explainer(state: State) -> dict[str, Any]:
         r["explanation_source"] = "template"
         r["cited_rule_ids"] = []
     note = "explainer: template"
-    if state.get("use_llm", True) and recs and os.environ.get("AYURVEDAMITRA_USE_LLM", "1") != "0":
+    if state.get("use_llm", True) and recs and explain_with_llm() and os.environ.get("AYURVEDAMITRA_USE_LLM", "1") != "0":
         context = {
             "slot": state["slot"], "season": state["season"],
             "self_reported_prakriti": state["profile"].prakriti, "goal": state["profile"].goal,

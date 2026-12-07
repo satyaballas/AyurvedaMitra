@@ -25,8 +25,21 @@ class Profile(BaseModel):
     prakriti: list[Dosha] = Field(default_factory=list, description="Self-reported, not assessed")
 
 
+class CustomFood(BaseModel):
+    """A dish outside the catalogue, with per-serving nutrition (AI estimate or user-entered)."""
+    name: str
+    serving: str = "1 serving"
+    kcal: float = Field(ge=0, le=3000)
+    protein_g: float = Field(0, ge=0, le=300)
+    carbs_g: float = Field(0, ge=0, le=500)
+    fat_g: float = Field(0, ge=0, le=300)
+    fiber_g: float = Field(0, ge=0, le=100)
+    nutrition_source: Literal["ai-estimate", "user"] = "ai-estimate"
+
+
 class MealEntry(BaseModel):
     food_id: str
+    custom: CustomFood | None = Field(None, description="Set when food_id is not in the catalogue")
     servings: float = Field(1.0, gt=0, le=10)
     eaten_at: datetime
     slot: Slot | None = Field(None, description="Meal slot chosen when logging; defaults from eaten_at")
@@ -96,3 +109,35 @@ class RecommendResponse(BaseModel):
     validation: ValidationReport
     trace: list[str]
     disclaimer: str
+
+
+class ParseTextRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+class ParsePhotoRequest(BaseModel):
+    image_base64: str = Field(max_length=8_000_000)
+    media_type: Literal["image/jpeg", "image/png", "image/webp"] = "image/jpeg"
+    note: str = Field("", max_length=300, description="Optional words from the user about the photo")
+
+
+class ParsedItem(BaseModel):
+    text: str
+    food_id: str | None
+    servings: float
+    confidence: Literal["high", "medium", "low"]
+    kind: Literal["catalogue", "ai-estimate"]
+    custom: CustomFood | None = None
+    emoji: str = "🍽️"
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ParseResponse(BaseModel):
+    items: list[ParsedItem]
+    source: Literal["llm"]
+    notes: str = ""
+
+
+class Capabilities(BaseModel):
+    llm: bool
+    model: str

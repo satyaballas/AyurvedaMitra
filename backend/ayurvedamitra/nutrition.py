@@ -20,6 +20,8 @@ def totals(meals: list[MealEntry]) -> Nutrients:
     acc = dict.fromkeys(FIELDS, 0.0)
     for m in meals:
         food = foods.get(m.food_id)
+        if food is None and m.custom is not None:
+            food = m.custom.model_dump()
         if food is None:
             raise KeyError(f"Unknown food id: {m.food_id}")
         for k in FIELDS:

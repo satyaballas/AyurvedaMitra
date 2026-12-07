@@ -67,6 +67,8 @@ def viruddha_conflict(food: dict, meals_today: list[MealEntry], now: datetime) -
         for m in meals_today:
             if abs(now - m.eaten_at) > window:
                 continue
+            if m.food_id not in foods:  # custom dish: no Ayurvedic attributes to check
+                continue
             eaten_tags = set(foods[m.food_id]["ayurveda"]["tags"])
             if (tags & a and eaten_tags & b) or (tags & b and eaten_tags & a):
                 return rule

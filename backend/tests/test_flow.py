@@ -91,3 +91,40 @@ def test_validator_replaces_bad_llm_text_and_bad_citations():
     kept, issues = validate(state)
     assert kept[0]["explanation_source"] == "template"
     assert issues
+
+
+def test_custom_food_counts_in_totals_and_recommend():
+    custom = {"name": "Paneer butter masala", "kcal": 420, "protein_g": 14, "carbs_g": 14, "fat_g": 33}
+    with _client() as c:
+        body = c.post("/recommend", json={
+            "profile": PROFILE,
+            "meals_today": [{"food_id": "custom_pbm", "custom": custom, "eaten_at": "2026-12-07T13:00:00", "slot": "lunch"}],
+            "now": "2026-12-07T16:00:00",
+        }).json()
+    assert body["consumed"]["kcal"] == 420
+    assert body["slot"] == "snack"
+
+
+def test_parse_without_llm_returns_503():
+    with _client() as c:
+        r = c.post("/parse-meal", json={"text": "2 rotis and dal"})
+    assert r.status_code == 503 and r.json()["detail"] == "llm_unavailable"
+
+
+def test_llm_parse_output_is_validated():
+    from ayurvedamitra.meal_parser import validate as v
+    zero = {"name": "", "serving": "", "kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0, "fiber_g": 0}
+    out = v({"notes": "", "items": [
+        {"text": "4 rotis", "catalogue_id": "chapati", "servings": 2, "confidence": "high", "estimate": zero, "emoji": "x"},
+        {"text": "pbm", "catalogue_id": "", "servings": 1, "confidence": "medium", "emoji": "🍛",
+         "estimate": {"name": "Paneer butter masala", "serving": "1 cup", "kcal": 420, "protein_g": 14, "carbs_g": 14,
+                      "fat_g": 33, "fiber_g": 2}},
+        {"text": "bad", "catalogue_id": "not_a_dish", "servings": 1, "confidence": "low", "emoji": "?",
+         "estimate": {"name": "Mystery", "serving": "1", "kcal": 100, "protein_g": 50, "carbs_g": 50, "fat_g": 20,
+                      "fiber_g": 0}},
+    ]})
+    a, b, c = out.items
+    assert a.kind == "catalogue" and a.servings == 2 and a.emoji == "🫓"
+    assert b.kind == "ai-estimate" and b.custom.nutrition_source == "ai-estimate" and not b.warnings
+    assert c.kind == "ai-estimate" and any("unknown catalogue id" in w for w in c.warnings)
+    assert any("does not match macros" in w for w in c.warnings)

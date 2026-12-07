@@ -9,10 +9,11 @@ from fastapi import FastAPI, HTTPException
 
 load_dotenv()
 
-from . import catalogue, nutrition  # noqa: E402
+from . import catalogue, meal_parser, nutrition  # noqa: E402
 from .graph import GRAPH  # noqa: E402
 from .schemas import (  # noqa: E402
-    Excluded, Nutrients, Recommendation, RecommendRequest, RecommendResponse, TotalsRequest, ValidationReport,
+    Capabilities, Excluded, Nutrients, ParsePhotoRequest, ParseResponse, ParseTextRequest, Recommendation,
+    RecommendRequest, RecommendResponse, TotalsRequest, ValidationReport,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -38,6 +39,33 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/capabilities", response_model=Capabilities)
+def capabilities():
+    from .explainer import MODEL
+    return Capabilities(llm=meal_parser.llm_available(), model=MODEL)
+
+
+def _parse(fn, *args) -> ParseResponse:
+    try:
+        return fn(*args)
+    except meal_parser.LLMUnavailable as e:
+        raise HTTPException(503, "llm_unavailable") from e
+    except Exception as e:  # network, refusal, malformed output
+        logging.getLogger(__name__).warning("meal parsing failed: %s", e)
+        raise HTTPException(502, f"llm_failed: {type(e).__name__}") from e
+
+
+@app.post("/parse-meal", response_model=ParseResponse)
+def parse_meal(req: ParseTextRequest):
+    """Typed meal -> items. 503 'llm_unavailable' tells the app to use its offline fuzzy matcher."""
+    return _parse(meal_parser.parse_text, req.text)
+
+
+@app.post("/recognize-photo", response_model=ParseResponse)
+def recognize_photo(req: ParsePhotoRequest):
+    return _parse(meal_parser.parse_photo, req.image_base64, req.media_type, req.note)
+
+
 @app.get("/foods")
 def foods():
     return {**catalogue.catalogue_meta(), "foods": list(catalogue.load_foods().values())}
@@ -58,7 +86,7 @@ def totals(req: TotalsRequest):
 
 @app.post("/recommend", response_model=RecommendResponse)
 def recommend(req: RecommendRequest):
-    unknown = [m.food_id for m in req.meals_today if m.food_id not in catalogue.load_foods()]
+    unknown = [m.food_id for m in req.meals_today if m.food_id not in catalogue.load_foods() and m.custom is None]
     if unknown:
         raise HTTPException(400, f"Unknown food ids: {unknown}")
     state = GRAPH.invoke({

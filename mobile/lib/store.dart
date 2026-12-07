@@ -1,14 +1,16 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'models.dart';
 
-/// On-device storage: the food catalogue and meal logs live in SQLite, so logging and
-/// daily totals work offline. The profile and settings live in shared preferences.
+/// On-device storage: the food catalogue, your own dishes and meal logs live in SQLite, so logging
+/// and daily totals work offline. The profile and settings live in shared preferences.
 class Store {
   Store._(this._db, this._prefs, this.foods);
 
@@ -23,19 +25,29 @@ class Store {
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'ayurvedamitra.db'),
-      version: 1,
+      version: 2,
       onCreate: (db, _) async {
         await db.execute('CREATE TABLE foods (id TEXT PRIMARY KEY, json TEXT NOT NULL)');
         await db.execute('CREATE TABLE meals (id INTEGER PRIMARY KEY AUTOINCREMENT, food_id TEXT NOT NULL, '
-            'slot TEXT NOT NULL, servings REAL NOT NULL, eaten_at TEXT NOT NULL)');
+            'slot TEXT NOT NULL, servings REAL NOT NULL, eaten_at TEXT NOT NULL, photo_path TEXT)');
         await db.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)');
+        await db.execute('CREATE TABLE custom_foods (id TEXT PRIMARY KEY, json TEXT NOT NULL)');
+      },
+      onUpgrade: (db, oldVersion, _) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE meals ADD COLUMN photo_path TEXT');
+          await db.execute('CREATE TABLE custom_foods (id TEXT PRIMARY KEY, json TEXT NOT NULL)');
+        }
       },
     );
     await _seedCatalogue(db);
-    final rows = await db.query('foods');
-    final foods = {
-      for (final r in rows) r['id'] as String: Food.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>)
-    };
+    final foods = <String, Food>{};
+    for (final r in await db.query('foods')) {
+      foods[r['id'] as String] = Food.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
+    }
+    for (final r in await db.query('custom_foods')) {
+      foods[r['id'] as String] = Food.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
+    }
     return Store._(db, await SharedPreferences.getInstance(), foods);
   }
 
@@ -55,20 +67,34 @@ class Store {
     });
   }
 
+  List<Food> get catalogue => foods.values.where((f) => !f.isCustom).toList()..sort((a, b) => a.name.compareTo(b.name));
+
+  List<Food> get customFoods => foods.values.where((f) => f.isCustom).toList()..sort((a, b) => a.name.compareTo(b.name));
+
   List<Food> get foodList => foods.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+
+  Future<Food> saveCustomFood(Food f) async {
+    await _db.insert('custom_foods', {'id': f.id, 'json': jsonEncode(f.toCustomJson())},
+        conflictAlgorithm: ConflictAlgorithm.replace);
+    foods[f.id] = f;
+    return f;
+  }
 
   Future<void> addMeal(MealLog m) => _db.insert('meals', m.toDb());
 
   Future<void> deleteMeal(int id) => _db.delete('meals', where: 'id = ?', whereArgs: [id]);
 
-  Future<List<MealLog>> mealsOn(DateTime day) async {
-    final start = DateTime(day.year, day.month, day.day);
-    final end = start.add(const Duration(days: 1));
+  Future<List<MealLog>> mealsBetween(DateTime start, DateTime end) async {
     final rows = await _db.query('meals',
         where: 'eaten_at >= ? AND eaten_at < ?',
         whereArgs: [start.toIso8601String(), end.toIso8601String()],
         orderBy: 'eaten_at');
     return rows.map(MealLog.fromDb).toList();
+  }
+
+  Future<List<MealLog>> mealsOn(DateTime day) {
+    final start = DateTime(day.year, day.month, day.day);
+    return mealsBetween(start, start.add(const Duration(days: 1)));
   }
 
   Nutrients totals(List<MealLog> meals) {
@@ -78,6 +104,15 @@ class Store {
       if (f != null) n.add(f, m.servings);
     }
     return n;
+  }
+
+  /// Copy a picked photo into app storage so it survives cache clean-up.
+  Future<String> keepPhoto(String path) async {
+    final dir = Directory(p.join((await getApplicationDocumentsDirectory()).path, 'meal_photos'));
+    await dir.create(recursive: true);
+    final dest = p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}${p.extension(path)}');
+    await File(path).copy(dest);
+    return dest;
   }
 
   Profile get profile {

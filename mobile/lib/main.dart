@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'screens/log_meal_screen.dart';
 import 'screens/next_meal_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/today_screen.dart';
+import 'screens/trends_screen.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -20,7 +22,12 @@ class AyurvedaMitraApp extends StatelessWidget {
     return MaterialApp(
       title: 'AyurvedaMitra',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF5B8C3A), useMaterial3: true),
+      theme: ThemeData(
+        colorSchemeSeed: const Color(0xFF5B8C3A),
+        useMaterial3: true,
+        cardTheme: const CardThemeData(elevation: 0, margin: EdgeInsets.symmetric(vertical: 6)),
+        scaffoldBackgroundColor: const Color(0xFFF8F6EF),
+      ),
       home: HomeShell(store: store),
     );
   }
@@ -35,24 +42,30 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  late int _tab = widget.store.hasProfile ? 0 : 2; // first run: start on Profile
+  late int _tab = widget.store.hasProfile ? 0 : 4; // first run: start on Profile
+
+  void _go(int i) => setState(() => _tab = i);
 
   @override
   Widget build(BuildContext context) {
+    final s = widget.store;
     final pages = [
-      TodayScreen(store: widget.store, onSuggest: () => setState(() => _tab = 1)),
-      NextMealScreen(store: widget.store),
-      ProfileScreen(store: widget.store, onSaved: () => setState(() => _tab = 0)),
+      TodayScreen(store: s, onLog: () => _go(1), onSuggest: () => _go(2)),
+      LogMealScreen(store: s, onSaved: () => _go(0)),
+      NextMealScreen(store: s, onLogged: () => _go(0)),
+      TrendsScreen(store: s),
+      ProfileScreen(store: s, onSaved: () => _go(0)),
     ];
     return Scaffold(
-      body: SafeArea(child: pages[_tab]),
+      body: SafeArea(child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab])),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: _go,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Today'),
-          NavigationDestination(
-              icon: Icon(Icons.restaurant_menu_outlined), selectedIcon: Icon(Icons.restaurant_menu), label: 'Next meal'),
+          NavigationDestination(icon: Icon(Icons.donut_large_outlined), selectedIcon: Icon(Icons.donut_large), label: 'Today'),
+          NavigationDestination(icon: Icon(Icons.add_a_photo_outlined), selectedIcon: Icon(Icons.add_a_photo), label: 'Log'),
+          NavigationDestination(icon: Icon(Icons.auto_awesome_outlined), selectedIcon: Icon(Icons.auto_awesome), label: 'Suggest'),
+          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'Trends'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
       ),

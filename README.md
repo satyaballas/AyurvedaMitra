@@ -25,7 +25,7 @@ The Android app calls `POST /recommend` with three things: the profile, today's 
 2. **Nutrition tool (deterministic).** Adds up today's intake from the catalogue and finds what remains of the day. It then sets an energy and protein target for this slot.
 3. **Ayurveda retrieval.** Picks the rules that apply to the user's self-reported Prakriti, the meal slot and the season.
 4. **Recommender.** Applies the hard constraints in code: allergies, diet (vegetarian, eggetarian, vegan, Jain), foods to avoid, and viruddha ahara (incompatible food pairs) with recent meals. It then ranks the remaining dishes by nutrition fit, protein, matched rule weights and variety.
-5. **Explainer.** Claude writes the explanation from the computed numbers and matched rule ids, as structured JSON. If Claude is unavailable, a template explanation is used.
+5. **Explainer.** A template explanation built from the computed numbers and matched rule ids. Set `AYURVEDAMITRA_LLM_EXPLAIN=1` to have Claude write it instead (structured JSON, checked by the validator).
 6. **Validator (deterministic).** Re-checks the hard constraints. It rejects LLM text that contains medical-claim words, kcal figures that were not computed, or rule ids that did not match the dish. Rejected text is replaced by the template.
 
 The response includes a step-by-step trace, which the app shows under "How this was worked out".
@@ -60,8 +60,11 @@ Settings in `backend/.env`:
 | Variable | Default | Meaning |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | (none) | Claude API key. Not needed after `ant auth login`. |
-| `AYURVEDAMITRA_MODEL` | `claude-opus-5-5` | Model used for explanations |
-| `AYURVEDAMITRA_USE_LLM` | `1` | Set to `0` to always use template explanations |
+| `AYURVEDAMITRA_MODEL` | `claude-haiku-5-5` | Model for meal parsing, photo recognition and (optional) explanations |
+| `AYURVEDAMITRA_LLM_EXPLAIN` | `0` | Set to `1` to have Claude write suggestion explanations (one extra call per Suggest refresh) |
+| `AYURVEDAMITRA_USE_LLM` | `1` | Set to `0` to never call Claude (offline matching, template explanations) |
+
+**Keeping the Claude bill low.** By default Claude is called only when you log a meal by typing or by photo, never when you open Suggest. Each call uses the cheapest current model (Haiku 5.5) with thinking off, low effort, a capped output length, and photos shrunk to 768 px on the phone before upload.
 
 ## 2. Run the Android app
 

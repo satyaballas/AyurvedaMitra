@@ -35,8 +35,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _testServer() async {
     setState(() => _serverStatus = 'Checking...');
-    final ok = await Api(_api.text.trim()).health();
-    setState(() => _serverStatus = ok ? 'Connected' : 'Not reachable');
+    final caps = await Api(_api.text.trim()).capabilities();
+    setState(() => _serverStatus = caps == null
+        ? '❌ Not reachable'
+        : caps['llm'] == true
+            ? '✅ Connected · Claude on (photo + smart typing)'
+            : '✅ Connected · Claude off (offline matching, no photo recognition)');
   }
 
   @override
