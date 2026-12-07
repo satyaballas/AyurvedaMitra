@@ -4,6 +4,7 @@ import '../models.dart';
 import '../store.dart';
 import '../widgets/charts.dart';
 import '../widgets/food_avatar.dart';
+import '../widgets/guna.dart';
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key, required this.store, required this.onLog, required this.onSuggest});
@@ -92,6 +93,7 @@ class _TodayScreenState extends State<TodayScreen> {
               ]),
             ),
           ),
+          GunaCard(balance: GunaBalance.of(_meals, store.foods), onSuggest: widget.onSuggest),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -182,9 +184,13 @@ class _TodayScreenState extends State<TodayScreen> {
         contentPadding: EdgeInsets.zero,
         leading: FoodAvatar(food: f, photoPath: m.photoPath, size: 44),
         title: Text(f?.name ?? m.foodId),
-        subtitle: Row(children: [
-          Flexible(child: Text('$time · ${_fmt(m.servings)} × ${f?.serving ?? ''}', overflow: TextOverflow.ellipsis)),
-          if (f != null && f.isCustom) ...[const SizedBox(width: 4), sourcePill(f)],
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$time · ${_fmt(m.servings)} × ${f?.serving ?? ''}', overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 3),
+          Wrap(spacing: 4, runSpacing: 2, children: [
+            GunaBadge(f?.triguna, reason: f?.trigunaReason ?? ''),
+            if (f != null && f.isCustom) sourcePill(f),
+          ]),
         ]),
         trailing: Text('${((f?.kcal ?? 0) * m.servings).round()}\nkcal', textAlign: TextAlign.right),
       ),

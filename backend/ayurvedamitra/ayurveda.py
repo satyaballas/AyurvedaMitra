@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from .catalogue import load_foods, load_rules
-from .schemas import MealEntry, Profile, RuleRef, Slot
+from .schemas import MealEntry, Profile, RuleRef, Slot, TrigunaBalance
 
 # Approximate Gregorian mapping of the six ritus (two months each).
 _RITU_BY_MONTH = {
@@ -17,7 +17,7 @@ def season_of(t: datetime) -> str:
     return _RITU_BY_MONTH[t.month]
 
 
-def _applies(rule: dict, profile: Profile, slot: Slot, season: str) -> bool:
+def _applies(rule: dict, profile: Profile, slot: Slot, season: str, day_lean: str = "none") -> bool:
     cond = rule.get("applies_when", {})
     if "prakriti" in cond and not set(cond["prakriti"]) & set(profile.prakriti):
         return False
@@ -25,12 +25,45 @@ def _applies(rule: dict, profile: Profile, slot: Slot, season: str) -> bool:
         return False
     if "seasons" in cond and season not in cond["seasons"]:
         return False
+    if "day_leans" in cond and day_lean not in cond["day_leans"]:
+        return False
     return True
 
 
-def retrieve_rules(profile: Profile, slot: Slot, season: str) -> list[dict]:
-    """Scoring rules relevant to this user, meal slot and season."""
-    return [r for r in load_rules() if r["effect"] == "score" and _applies(r, profile, slot, season)]
+def retrieve_rules(profile: Profile, slot: Slot, season: str, day_lean: str = "none") -> list[dict]:
+    """Scoring rules relevant to this user, meal slot, season and today's triguna balance."""
+    return [r for r in load_rules() if r["effect"] == "score" and _applies(r, profile, slot, season, day_lean)]
+
+
+# A day counts as balanced when at least half its energy is sattvic and under a quarter is tamasic.
+SATTVIC_MIN, TAMASIC_MAX = 0.5, 0.25
+
+
+def triguna_balance(meals: list[MealEntry]) -> TrigunaBalance:
+    """Energy-weighted triguna mix of what was eaten, and what the next meal should lean toward."""
+    foods = load_foods()
+    kcal = {"sattvic": 0.0, "rajasic": 0.0, "tamasic": 0.0, "unknown": 0.0}
+    for m in meals:
+        if m.food_id in foods:
+            f = foods[m.food_id]
+            kcal[f["ayurveda"]["triguna"]] += f["kcal"] * m.servings
+        elif m.custom:
+            kcal[m.custom.triguna or "unknown"] += m.custom.kcal * m.servings
+    total = sum(kcal.values())
+    shares = {k: round(v / total, 3) if total else 0.0 for k, v in kcal.items()}
+    known = total - kcal["unknown"]
+    if known <= 0:
+        return TrigunaBalance(**shares, lean="none", status="Nothing classified yet today.",
+                              next_meal_aim="Start with a sattvic meal: fresh, simple and mildly spiced.")
+    s, r, t = (kcal[k] / known for k in ("sattvic", "rajasic", "tamasic"))
+    if s >= SATTVIC_MIN and t < TAMASIC_MAX:
+        return TrigunaBalance(**shares, lean="sattvic", status=f"Balanced: {s:.0%} of today's food was sattvic.",
+                              next_meal_aim="Keep it sattvic; a little rajasic food is fine.")
+    if t >= TAMASIC_MAX:
+        return TrigunaBalance(**shares, lean="tamasic", status=f"Leans tamasic: {t:.0%} heavy, fried or meat-based.",
+                              next_meal_aim="Go light and sattvic: fresh, warm, simple food; skip fried and heavy dishes.")
+    return TrigunaBalance(**shares, lean="rajasic", status=f"Leans rajasic: {r:.0%} spicy, sour or stimulating.",
+                          next_meal_aim="Choose a calming sattvic meal: mild, fresh, less spice and onion-garlic.")
 
 
 def viruddha_rules() -> list[dict]:
@@ -46,6 +79,8 @@ def matches(rule: dict, food: dict) -> bool:
     if "rasa_any" in m and not set(m["rasa_any"]) & set(a["rasa"]):
         return False
     if "tags_any" in m and not set(m["tags_any"]) & set(a["tags"]):
+        return False
+    if "triguna" in m and a.get("triguna") != m["triguna"]:
         return False
     return True
 

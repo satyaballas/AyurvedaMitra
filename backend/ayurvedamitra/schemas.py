@@ -10,6 +10,7 @@ Slot = Literal["breakfast", "lunch", "snack", "dinner"]
 Dosha = Literal["vata", "pitta", "kapha"]
 Diet = Literal["none", "vegetarian", "eggetarian", "vegan", "jain"]
 Goal = Literal["general_wellness", "maintain", "lose", "gain"]
+Triguna = Literal["sattvic", "rajasic", "tamasic"]
 
 ALLERGENS = ["dairy", "gluten", "peanut", "tree_nut", "sesame", "soy", "egg", "fish", "shellfish", "mustard"]
 
@@ -35,6 +36,7 @@ class CustomFood(BaseModel):
     fat_g: float = Field(0, ge=0, le=300)
     fiber_g: float = Field(0, ge=0, le=100)
     nutrition_source: Literal["ai-estimate", "user"] = "ai-estimate"
+    triguna: Triguna | None = Field(None, description="Sattvic/rajasic/tamasic class if known (AI-estimated or user-set)")
 
 
 class MealEntry(BaseModel):
@@ -84,6 +86,8 @@ class Recommendation(BaseModel):
     matched_rules: list[RuleRef]
     explanation: str
     explanation_source: Literal["llm", "template"]
+    triguna: Triguna
+    triguna_reason: str
 
 
 class Excluded(BaseModel):
@@ -96,6 +100,17 @@ class ValidationReport(BaseModel):
     issues: list[str]
 
 
+class TrigunaBalance(BaseModel):
+    """Energy-weighted share of today's food in each class, and which way the day leans."""
+    sattvic: float = 0
+    rajasic: float = 0
+    tamasic: float = 0
+    unknown: float = 0
+    lean: Literal["none", "sattvic", "rajasic", "tamasic"]
+    status: str
+    next_meal_aim: str
+
+
 class RecommendResponse(BaseModel):
     slot: Slot
     season: str
@@ -103,6 +118,7 @@ class RecommendResponse(BaseModel):
     targets: Nutrients
     remaining: Nutrients
     slot_kcal_target: float
+    triguna_today: TrigunaBalance
     recommendations: list[Recommendation]
     excluded_count: int
     excluded_sample: list[Excluded]

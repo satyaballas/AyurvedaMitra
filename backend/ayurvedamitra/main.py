@@ -97,6 +97,7 @@ def recommend(req: RecommendRequest):
         slot=state["slot"], season=state["season"],
         consumed=state["consumed"], targets=state["targets"], remaining=state["remaining"],
         slot_kcal_target=state["slot_kcal_target"],
+        triguna_today=state["triguna_today"],
         recommendations=[Recommendation(**r) for r in state["recommendations"]],
         excluded_count=len(state["excluded"]),
         excluded_sample=[Excluded(**e) for e in state["excluded"][:10]],

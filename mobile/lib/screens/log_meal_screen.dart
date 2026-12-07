@@ -8,6 +8,7 @@ import '../fuzzy.dart';
 import '../models.dart';
 import '../store.dart';
 import '../widgets/food_avatar.dart';
+import '../widgets/guna.dart';
 import 'review_meal_screen.dart';
 
 /// Log what you ate: type it in your own words, take/choose a photo, or tap dishes in the picture grid.
@@ -288,6 +289,7 @@ class _DishTile extends StatelessWidget {
               FoodAvatar(food: food, size: 60),
               if (allergyClash)
                 const Positioned(right: 0, top: 0, child: Icon(Icons.warning_amber_rounded, color: Colors.red, size: 18)),
+              Positioned(left: 0, bottom: 0, child: GunaDot(food.triguna)),
             ]),
             const SizedBox(height: 4),
             Text(food.name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis,

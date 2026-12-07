@@ -82,7 +82,7 @@ List<DraftItem> draftsFromParse(Map<String, dynamic> resp, Map<String, Food> foo
           name: c['name'], serving: c['serving'], kcal: (c['kcal'] as num).toDouble(),
           protein: (c['protein_g'] as num).toDouble(), carbs: (c['carbs_g'] as num).toDouble(),
           fat: (c['fat_g'] as num).toDouble(), fiber: (c['fiber_g'] as num).toDouble(),
-          source: 'ai-estimate', emoji: it['emoji'] ?? '🍽️',
+          source: 'ai-estimate', emoji: it['emoji'] ?? '🍽️', triguna: c['triguna'],
         ),
         servings: (it['servings'] as num).toDouble(),
         kind: 'ai-estimate',

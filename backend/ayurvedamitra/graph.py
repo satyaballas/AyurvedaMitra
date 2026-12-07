@@ -33,6 +33,7 @@ class State(TypedDict, total=False):
     remaining: dict
     slot_kcal_target: float
     slot_protein_target: float
+    triguna_today: dict
     rules: list[dict]
     recommendations: list[dict]
     excluded: list[dict]
@@ -69,8 +70,11 @@ def nutrition_tool(state: State) -> dict[str, Any]:
 
 
 def ayurveda_retrieval(state: State) -> dict[str, Any]:
-    rules = ayurveda.retrieve_rules(state["profile"], state["slot"], state["season"])
-    return {"rules": rules, "trace": _trace(state, f"ayurveda: {len(rules)} rules apply ({', '.join(r['id'] for r in rules)})")}
+    balance = ayurveda.triguna_balance(state["meals_today"])
+    rules = ayurveda.retrieve_rules(state["profile"], state["slot"], state["season"], balance.lean)
+    return {"rules": rules, "triguna_today": balance.model_dump(),
+            "trace": _trace(state, f"ayurveda: today leans {balance.lean}; "
+                                   f"{len(rules)} rules apply ({', '.join(r['id'] for r in rules)})")}
 
 
 def recommender(state: State) -> dict[str, Any]:
@@ -104,6 +108,7 @@ def recommender(state: State) -> dict[str, Any]:
             "nutrition": n.model_dump(), "nutrition_source": food["nutrition_source"],
             "score": round(sum(parts.values()), 2), "score_parts": parts,
             "matched_rules": [ayurveda.to_ref(r).model_dump() for r in matched],
+            "triguna": food["ayurveda"]["triguna"], "triguna_reason": food["ayurveda"]["triguna_reason"],
         })
     scored.sort(key=lambda x: x["score"], reverse=True)
     top = scored[: state["top_k"]]

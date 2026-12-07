@@ -4,6 +4,7 @@ import '../models.dart';
 import '../store.dart';
 import '../widgets/charts.dart';
 import '../widgets/food_avatar.dart';
+import '../widgets/guna.dart';
 
 /// The last 7 days: energy bars against the target (tap a day), protein line, and that day's meals.
 class TrendsScreen extends StatefulWidget {
@@ -97,6 +98,8 @@ class _TrendsScreenState extends State<TrendsScreen> {
               Text('${sel.kcal.round()} kcal · P ${sel.protein.round()} g · C ${sel.carbs.round()} g · F ${sel.fat.round()} g'),
               const SizedBox(height: 6),
               MacroStrip(protein: sel.protein, carbs: sel.carbs, fat: sel.fat),
+              const SizedBox(height: 10),
+              GunaBar(balance: GunaBalance.of(_meals[_selected], store.foods)),
               if (_meals[_selected].isEmpty)
                 const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Nothing logged this day.')),
               for (final m in _meals[_selected])

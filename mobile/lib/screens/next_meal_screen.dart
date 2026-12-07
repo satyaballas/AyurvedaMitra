@@ -5,6 +5,7 @@ import '../models.dart';
 import '../store.dart';
 import '../widgets/charts.dart';
 import '../widgets/food_avatar.dart';
+import '../widgets/guna.dart';
 
 class NextMealScreen extends StatefulWidget {
   const NextMealScreen({super.key, required this.store, required this.onLogged});
@@ -108,6 +109,9 @@ class _NextMealScreenState extends State<NextMealScreen> {
         Text('${(target - remaining).round()} of ${target.round()} kcal eaten today · ${remaining.round()} left',
             style: theme.textTheme.bodySmall),
         const SizedBox(height: 12),
+        if (r['triguna_today'] != null)
+          GunaCard(balance: GunaBalance.fromApi(Map<String, dynamic>.from(r['triguna_today'])), title: 'Today so far'),
+        const SizedBox(height: 4),
         for (final (i, rec) in recs.indexed)
           _RecCard(
             rank: i + 1,
@@ -198,6 +202,8 @@ class _RecCard extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(rec['name'], style: theme.textTheme.titleMedium),
                   Text(rec['serving'], style: theme.textTheme.bodySmall),
+                  const SizedBox(height: 4),
+                  GunaBadge(rec['triguna'] as String?, reason: rec['triguna_reason'] ?? ''),
                   const SizedBox(height: 4),
                   Wrap(spacing: 10, children: [
                     _stat('🔥', '${(n['kcal'] as num).round()} kcal'),

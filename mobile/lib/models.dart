@@ -41,6 +41,9 @@ class Food {
   final String id, name, serving, category, nutritionSource, emoji;
   final List<String> aliases, slots, allergens, contains, rasa;
   final String virya;
+  /// sattvic | rajasic | tamasic, or null when unknown (e.g. a dish the user typed in).
+  final String? triguna;
+  final String trigunaReason;
   final double kcal, protein, carbs, fat, fiber;
 
   Food.fromJson(Map<String, dynamic> j)
@@ -56,6 +59,8 @@ class Food {
         contains = List<String>.from(j['contains'] ?? []),
         rasa = List<String>.from((j['ayurveda'] ?? {})['rasa'] ?? []),
         virya = (j['ayurveda'] ?? {})['virya'] ?? 'unknown',
+        triguna = (j['ayurveda'] ?? {})['triguna'] ?? j['triguna'],
+        trigunaReason = (j['ayurveda'] ?? {})['triguna_reason'] ?? j['triguna_reason'] ?? '',
         kcal = (j['kcal'] as num).toDouble(),
         protein = ((j['protein_g'] ?? 0) as num).toDouble(),
         carbs = ((j['carbs_g'] ?? 0) as num).toDouble(),
@@ -76,10 +81,12 @@ class Food {
     double fiber = 0,
     String source = 'user',
     String emoji = '🍽️',
+    String? triguna,
   }) =>
       Food.fromJson({
         'id': id, 'name': name, 'serving': serving, 'category': 'custom', 'kcal': kcal, 'protein_g': protein,
         'carbs_g': carbs, 'fat_g': fat, 'fiber_g': fiber, 'nutrition_source': source, 'emoji': emoji,
+        'triguna': triguna, 'triguna_reason': triguna == null ? '' : (source == 'ai-estimate' ? 'AI estimate' : 'your choice'),
       });
 
   bool get isCustom => category == 'custom';
@@ -88,12 +95,14 @@ class Food {
   Map<String, dynamic> toCustomJson() => {
         'id': id, 'name': name, 'serving': serving, 'category': 'custom', 'kcal': kcal, 'protein_g': protein,
         'carbs_g': carbs, 'fat_g': fat, 'fiber_g': fiber, 'nutrition_source': nutritionSource, 'emoji': emoji,
+        'triguna': triguna, 'triguna_reason': trigunaReason,
       };
 
   /// Shape the backend expects in MealEntry.custom.
   Map<String, dynamic> toApiCustom() => {
         'name': name, 'serving': serving, 'kcal': kcal, 'protein_g': protein, 'carbs_g': carbs, 'fat_g': fat,
         'fiber_g': fiber, 'nutrition_source': nutritionSource == 'ai-estimate' ? 'ai-estimate' : 'user',
+        'triguna': triguna,
       };
 
   bool matches(String q) {
@@ -220,4 +229,62 @@ class DraftItem {
   String confidence;
   List<String> warnings;
   List<Food> alternatives;
+}
+
+/// The three gunas of food (Bhagavad Gita 17.8-10 reading). Draft classification, pending practitioner review.
+const gunas = ['sattvic', 'rajasic', 'tamasic'];
+
+class GunaInfo {
+  const GunaInfo(this.label, this.emoji, this.color, this.meaning);
+  final String label, emoji, meaning;
+  final Color color;
+}
+
+const gunaInfo = {
+  'sattvic': GunaInfo('Sattvic', '🌿', Color(0xFF2E7D32), 'Fresh, mild, simple: said to bring clarity and calm'),
+  'rajasic': GunaInfo('Rajasic', '🔥', Color(0xFFE65100), 'Spicy, sour, stimulating: said to bring activity and restlessness'),
+  'tamasic': GunaInfo('Tamasic', '🌑', Color(0xFF4527A0), 'Heavy, fried, stale or meat: said to bring dullness'),
+};
+
+/// Energy-weighted triguna mix of a set of meals. Mirrors the backend's triguna_balance().
+class GunaBalance {
+  final Map<String, double> share; // sattvic, rajasic, tamasic, unknown (fractions of all energy)
+  final String lean; // none | sattvic | rajasic | tamasic
+  final String status, nextAim;
+  GunaBalance(this.share, this.lean, this.status, this.nextAim);
+
+  static const sattvicMin = 0.5, tamasicMax = 0.25;
+
+  factory GunaBalance.of(Iterable<MealLog> meals, Map<String, Food> foods) {
+    final kcal = {'sattvic': 0.0, 'rajasic': 0.0, 'tamasic': 0.0, 'unknown': 0.0};
+    for (final m in meals) {
+      final f = foods[m.foodId];
+      if (f == null) continue;
+      final g = f.triguna ?? 'unknown';
+      kcal[g] = kcal[g]! + f.kcal * m.servings;
+    }
+    final total = kcal.values.fold(0.0, (a, b) => a + b);
+    final share = {for (final e in kcal.entries) e.key: total == 0 ? 0.0 : e.value / total};
+    final known = total - kcal['unknown']!;
+    if (known <= 0) {
+      return GunaBalance(share, 'none', 'Nothing classified yet today.',
+          'Start with a sattvic meal: fresh, simple and mildly spiced.');
+    }
+    final s = kcal['sattvic']! / known, r = kcal['rajasic']! / known, t = kcal['tamasic']! / known;
+    String pct(double v) => '${(v * 100).round()}%';
+    if (s >= sattvicMin && t < tamasicMax) {
+      return GunaBalance(share, 'sattvic', "Balanced: ${pct(s)} of today's food was sattvic.",
+          'Keep it sattvic; a little rajasic food is fine.');
+    }
+    if (t >= tamasicMax) {
+      return GunaBalance(share, 'tamasic', 'Leans tamasic: ${pct(t)} heavy, fried or meat-based.',
+          'Go light and sattvic: fresh, warm, simple food; skip fried and heavy dishes.');
+    }
+    return GunaBalance(share, 'rajasic', 'Leans rajasic: ${pct(r)} spicy, sour or stimulating.',
+        'Choose a calming sattvic meal: mild, fresh, less spice and onion-garlic.');
+  }
+
+  factory GunaBalance.fromApi(Map<String, dynamic> j) => GunaBalance(
+        {for (final k in ['sattvic', 'rajasic', 'tamasic', 'unknown']) k: ((j[k] ?? 0) as num).toDouble()},
+        j['lean'] ?? 'none', j['status'] ?? '', j['next_meal_aim'] ?? '');
 }

@@ -128,3 +128,35 @@ def test_llm_parse_output_is_validated():
     assert b.kind == "ai-estimate" and b.custom.nutrition_source == "ai-estimate" and not b.warnings
     assert c.kind == "ai-estimate" and any("unknown catalogue id" in w for w in c.warnings)
     assert any("does not match macros" in w for w in c.warnings)
+
+
+def test_every_dish_has_a_triguna_class():
+    from ayurvedamitra.catalogue import load_foods
+    assert all(f["ayurveda"]["triguna"] in ("sattvic", "rajasic", "tamasic") for f in load_foods().values())
+
+
+def test_tamasic_day_steers_next_meal_to_sattvic():
+    meals = [{"food_id": "samosa", "servings": 2, "eaten_at": "2026-12-07T17:00:00"},
+             {"food_id": "masala_chai", "servings": 1, "eaten_at": "2026-12-07T17:00:00"}]
+    with _client() as c:
+        body = c.post("/recommend", json={"profile": PROFILE, "meals_today": meals,
+                                          "now": "2026-12-07T20:00:00", "top_k": 5}).json()
+    bal = body["triguna_today"]
+    assert bal["lean"] == "tamasic" and bal["tamasic"] > 0.5
+    recs = body["recommendations"]
+    assert recs[0]["triguna"] == "sattvic"
+    assert all(r["triguna"] != "tamasic" for r in recs)
+    assert any(m["id"] == "GUNA-02" for m in recs[0]["matched_rules"])
+
+
+def test_sattvic_day_is_balanced_and_empty_day_has_no_lean():
+    from datetime import datetime
+    from ayurvedamitra.ayurveda import triguna_balance
+    from ayurvedamitra.schemas import CustomFood, MealEntry
+    t = datetime(2026, 12, 7, 13)
+    assert triguna_balance([]).lean == "none"
+    day = [MealEntry(food_id="veg_khichdi", eaten_at=t), MealEntry(food_id="buttermilk", eaten_at=t),
+           MealEntry(food_id="custom_x", eaten_at=t,
+                     custom=CustomFood(name="Fruit bowl", kcal=150, triguna="sattvic"))]
+    b = triguna_balance(day)
+    assert b.lean == "sattvic" and b.sattvic == 1.0

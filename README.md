@@ -23,7 +23,7 @@ The Android app calls `POST /recommend` with three things: the profile, today's 
 
 1. **Orchestrator.** Works out the next meal slot from the time and the meals already logged, and the season (ritu) from the month.
 2. **Nutrition tool (deterministic).** Adds up today's intake from the catalogue and finds what remains of the day. It then sets an energy and protein target for this slot.
-3. **Ayurveda retrieval.** Picks the rules that apply to the user's self-reported Prakriti, the meal slot and the season.
+3. **Ayurveda retrieval.** Picks the rules that apply to the user's self-reported Prakriti, the meal slot and the season. It also works out today's **triguna balance** (energy share of sattvic, rajasic and tamasic food eaten so far). When the day leans rajasic or tamasic, the GUNA rules lift sattvic dishes and push down more of the same.
 4. **Recommender.** Applies the hard constraints in code: allergies, diet (vegetarian, eggetarian, vegan, Jain), foods to avoid, and viruddha ahara (incompatible food pairs) with recent meals. It then ranks the remaining dishes by nutrition fit, protein, matched rule weights and variety.
 5. **Explainer.** A template explanation built from the computed numbers and matched rule ids. Set `AYURVEDAMITRA_LLM_EXPLAIN=1` to have Claude write it instead (structured JSON, checked by the validator).
 6. **Validator (deterministic).** Re-checks the hard constraints. It rejects LLM text that contains medical-claim words, kcal figures that were not computed, or rule ids that did not match the dish. Rejected text is replaced by the template.
@@ -100,9 +100,12 @@ flutter run
   - They are **not** ICMR-NIN IFCT 2017 values. Replace them with IFCT 2017 recipe-based values, then set `nutrition_source` to `IFCT2017`.
   - After editing, bump `catalogue_version` and run `tools\sync_data.ps1`.
 - **Ayurvedic rules (`data/rules.json`)**
-  - There are 26 draft rules: Prakriti, time of day, season, and viruddha ahara.
+  - There are 31 draft rules: Prakriti, time of day, season, viruddha ahara, and triguna (GUNA-01..05).
   - Each rule names the classical text and chapter it is usually attributed to. Some sources still say "reviewer to add the exact reference".
   - All are `review_status: "draft"` until your practitioner friend reviews them. Please also check the attributes in `foods.json` (virya, guna, rasa, tags).
+- **Triguna (`ayurveda.triguna` in `foods.json`)**
+  - Every dish is classed sattvic, rajasic or tamasic, with a short reason, following a common reading of Bhagavad Gita 17.8-10. Traditions differ (for example on fermented foods, onion-garlic and curd), so this is a draft for practitioner review.
+  - A day counts as balanced when at least half its energy is sattvic and under a quarter is tamasic. AI-estimated dishes get a class from Claude; dishes you enter yourself can be classed by you.
 - **Seasons.** These use an approximate two-months-per-ritu mapping of the calendar.
 
 ## Not built yet (later)

@@ -38,4 +38,18 @@ void main() {
     expect(items[0].food?.id, 'chicken_curry');
     expect(items.last.kind, 'unmatched');
   });
+
+  test('every dish has a guna and a fried snack day leans tamasic', () {
+    expect(foods.every((f) => gunas.contains(f.triguna)), isTrue);
+    final byId = {for (final f in foods) f.id: f};
+    final t = DateTime(2026, 12, 7, 17);
+    final b = GunaBalance.of([
+      MealLog(foodId: 'samosa', slot: 'snack', servings: 2, eatenAt: t),
+      MealLog(foodId: 'masala_chai', slot: 'snack', servings: 1, eatenAt: t),
+    ], byId);
+    expect(b.lean, 'tamasic');
+    final s = GunaBalance.of([MealLog(foodId: 'veg_khichdi', slot: 'lunch', servings: 1, eatenAt: t)], byId);
+    expect(s.lean, 'sattvic');
+    expect(GunaBalance.of([], byId).lean, 'none');
+  });
 }

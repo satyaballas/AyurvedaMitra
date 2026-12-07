@@ -4,6 +4,7 @@ import '../models.dart';
 import '../store.dart';
 import '../widgets/charts.dart';
 import '../widgets/food_avatar.dart';
+import '../widgets/guna.dart';
 
 /// Check what was understood, fix servings or matches, then save everything in one go.
 class ReviewMealScreen extends StatefulWidget {
@@ -27,6 +28,17 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
       if (i.food != null) n.add(i.food!, i.servings);
     }
     return n;
+  }
+
+  GunaBalance _mealGuna() {
+    final foods = <String, Food>{};
+    final logs = <MealLog>[];
+    for (final (i, it) in _items.indexed) {
+      if (it.food == null) continue;
+      foods['d$i'] = it.food!;
+      logs.add(MealLog(foodId: 'd$i', slot: _slot, servings: it.servings, eatenAt: DateTime.now()));
+    }
+    return GunaBalance.of(logs, foods);
   }
 
   bool get _canSave => _items.isNotEmpty && _items.every((i) => i.food != null);
@@ -93,6 +105,10 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
               style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
           MacroStrip(protein: t.protein, carbs: t.carbs, fat: t.fat),
+          const SizedBox(height: 12),
+          Text('Guna of this meal', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 6),
+          GunaBar(balance: _mealGuna()),
         ],
       ]),
     );
@@ -116,6 +132,7 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
                 Text('"${item.text}"', style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 3),
                 Wrap(spacing: 4, runSpacing: 2, children: [
+                  if (f != null) GunaBadge(f.triguna, reason: f.trigunaReason),
                   if (f != null) sourcePill(f),
                   if (item.kind == 'fuzzy' && item.confidence != 'high')
                     const Pill('Best guess', color: Colors.orange, icon: Icons.help_outline),
@@ -207,9 +224,10 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
     final protein = TextEditingController(text: f == null ? '' : f.protein.round().toString());
     final carbs = TextEditingController(text: f == null ? '' : f.carbs.round().toString());
     final fat = TextEditingController(text: f == null ? '' : f.fat.round().toString());
+    String? guna = f?.triguna;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
         title: const Text('Your dish'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -217,13 +235,23 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
             TextField(controller: serving, decoration: const InputDecoration(labelText: 'One serving is')),
             for (final (c, l) in [(kcal, 'Energy (kcal)'), (protein, 'Protein (g)'), (carbs, 'Carbs (g)'), (fat, 'Fat (g)')])
               TextField(controller: c, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: l)),
+            const SizedBox(height: 12),
+            const Align(alignment: Alignment.centerLeft, child: Text('Guna (if you know it)')),
+            Wrap(spacing: 6, children: [
+              for (final g in gunas)
+                ChoiceChip(
+                  label: Text('${gunaInfo[g]!.emoji} ${gunaInfo[g]!.label}'),
+                  selected: guna == g,
+                  onSelected: (on) => setD(() => guna = on ? g : null),
+                ),
+            ]),
           ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Use')),
         ],
-      ),
+      )),
     );
     final k = double.tryParse(kcal.text);
     if (ok != true || k == null || name.text.trim().isEmpty) return;
@@ -238,6 +266,7 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
         fat: double.tryParse(fat.text) ?? 0,
         source: 'user',
         emoji: f?.emoji ?? '🍽️',
+        triguna: guna,
       );
       item.kind = 'user';
       item.warnings = [];

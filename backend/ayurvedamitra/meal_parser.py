@@ -25,6 +25,9 @@ For each item:
 - confidence: high, medium or low.
 - estimate: only for items not in the catalogue (otherwise all zeros and empty strings): a typical home-style Indian
   portion with name, serving description, kcal, protein_g, carbs_g, fat_g, fiber_g. Be realistic and conservative.
+  Also triguna, the traditional class (Bhagavad Gita 17.8-10 reading): sattvic = fresh, mild, simple vegetarian;
+  rajasic = very spicy, sour, salty, onion-garlic, fermented, stimulants like tea or coffee;
+  tamasic = deep-fried, stale or reheated, meat, fish, egg, alcohol, heavily processed.
 - emoji: one emoji that looks like the dish.
 - text: the words (or what you see) that this item came from.
 
@@ -36,8 +39,9 @@ _EST = {
         "name": {"type": "string"}, "serving": {"type": "string"}, "kcal": {"type": "number"},
         "protein_g": {"type": "number"}, "carbs_g": {"type": "number"}, "fat_g": {"type": "number"},
         "fiber_g": {"type": "number"},
+        "triguna": {"type": "string", "enum": ["sattvic", "rajasic", "tamasic"]},
     },
-    "required": ["name", "serving", "kcal", "protein_g", "carbs_g", "fat_g", "fiber_g"],
+    "required": ["name", "serving", "kcal", "protein_g", "carbs_g", "fat_g", "fiber_g", "triguna"],
     "additionalProperties": False,
 }
 SCHEMA = {
@@ -137,6 +141,7 @@ def validate(raw: dict) -> ParseResponse:
             serving=(est.get("serving") or "1 serving")[:80],
             kcal=clamp(est["kcal"], 3000), protein_g=clamp(est["protein_g"], 300), carbs_g=clamp(est["carbs_g"], 500),
             fat_g=clamp(est["fat_g"], 300), fiber_g=clamp(est["fiber_g"], 100), nutrition_source="ai-estimate",
+            triguna=est.get("triguna") if est.get("triguna") in ("sattvic", "rajasic", "tamasic") else None,
         )
         items.append(ParsedItem(text=it["text"], food_id=None, servings=1, confidence=it["confidence"],
                                 kind="ai-estimate", custom=custom, emoji=it.get("emoji") or "🍽️",
