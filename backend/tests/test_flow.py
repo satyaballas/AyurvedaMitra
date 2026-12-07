@@ -166,6 +166,7 @@ def test_app_token_guards_everything_but_health(monkeypatch):
     monkeypatch.setenv("AYURVEDAMITRA_APP_TOKEN", "s3cret")
     with _client() as c:
         assert c.get("/health").status_code == 200
+        assert c.get("/health/").status_code in (200, 307)
         assert c.get("/capabilities").status_code == 401
         assert c.get("/capabilities", headers={"X-App-Token": "wrong"}).status_code == 401
         assert c.get("/capabilities", headers={"X-App-Token": "s3cret"}).status_code == 200

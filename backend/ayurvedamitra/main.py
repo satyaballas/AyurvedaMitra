@@ -46,10 +46,12 @@ async def require_app_token(request: Request, call_next):
     This stops strangers who find the URL from spending the Claude key behind /parse-meal and /recognize-photo.
     """
     expected = os.environ.get("AYURVEDAMITRA_APP_TOKEN", "")
-    if expected and request.url.path not in OPEN_PATHS:
+    # Hosts may add a prefix or trailing slash to the path, so match on the last segment.
+    path = "/" + request.url.path.rstrip("/").rsplit("/", 1)[-1]
+    if expected and path not in OPEN_PATHS:
         given = request.headers.get("x-app-token", "")
         if not hmac.compare_digest(given.encode(), expected.encode()):
-            return JSONResponse({"detail": "bad_app_token"}, status_code=401)
+            return JSONResponse({"detail": "bad_app_token", "path": request.url.path}, status_code=401)
     return await call_next(request)
 
 
