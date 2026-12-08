@@ -1,0 +1,5 @@
+{
+  "API_URL": "https://ayurveda-mitra.vercel.app",
+  "SUPABASE_URL": "https://YOUR-PROJECT.supabase.co",
+  "SUPABASE_ANON_KEY": "your-anon-or-publishable-key"
+}

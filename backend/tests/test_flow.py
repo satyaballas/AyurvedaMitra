@@ -169,6 +169,7 @@ def test_app_token_guards_everything_but_health(monkeypatch):
         assert c.get("/health/").status_code in (200, 307)
         assert c.get("/capabilities").status_code == 401
         assert c.get("/capabilities", headers={"X-App-Token": "wrong"}).status_code == 401
+        assert c.get("/capabilities").json()["detail"] == "sign_in_required"
         assert c.get("/capabilities", headers={"X-App-Token": "s3cret"}).status_code == 200
 
 
@@ -177,3 +178,26 @@ def test_vercel_entry_point_imports():
     spec = importlib.util.spec_from_file_location("vercel_index", pathlib.Path(__file__).parents[2] / "app.py")
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     assert mod.app.title == "AyurvedaMitra API"
+
+
+def test_supabase_session_is_checked_and_cached(monkeypatch):
+    import httpx
+    from ayurvedamitra import auth
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "anon")
+    monkeypatch.delenv("AYURVEDAMITRA_APP_TOKEN", raising=False)
+    auth._verified.clear()
+    calls = []
+
+    async def fake_get(self, url, headers=None):
+        calls.append(url)
+        ok = headers["Authorization"] == "Bearer good"
+        return httpx.Response(200 if ok else 401, json={})
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    with _client() as c:
+        assert c.get("/capabilities").status_code == 401
+        assert c.get("/capabilities", headers={"Authorization": "Bearer bad"}).status_code == 401
+        assert c.get("/capabilities", headers={"Authorization": "Bearer good"}).status_code == 200
+        assert c.get("/capabilities", headers={"Authorization": "Bearer good"}).status_code == 200
+    assert calls.count("https://example.supabase.co/auth/v1/user") == 2  # bad once, good once (then cached)

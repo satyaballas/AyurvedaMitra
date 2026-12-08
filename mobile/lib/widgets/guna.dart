@@ -13,9 +13,10 @@ class GunaBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = gunaInfo[triguna];
     if (g == null) {
-      return _chip(context, '❔', 'Guna unknown', Colors.grey, 'No classification for this dish yet.');
+      return _chip(context, '❔', 'Not sure', Colors.grey, 'We do not know yet whether this dish is calming, stimulating or heavy.');
     }
-    return _chip(context, g.emoji, g.label, g.color, '${g.meaning}.${reason.isEmpty ? '' : '\n\nThis dish: $reason.'}');
+    return _chip(context, g.emoji, '${g.label} (${g.sanskrit})', g.color,
+        '${g.meaning}.${reason.isEmpty ? '' : '\n\nWhy this dish: $reason.'}');
   }
 
   Widget _chip(BuildContext context, String emoji, String label, Color color, String detail) => GestureDetector(
@@ -23,8 +24,9 @@ class GunaBadge extends StatelessWidget {
           context: context,
           builder: (ctx) => AlertDialog(
             title: Text('$emoji $label'),
-            content: Text('$detail\n\nClassification follows a common reading of Bhagavad Gita 17.8-10. '
-                'Traditions differ; this is a draft pending practitioner review.'),
+            content: Text('$detail\n\nAyurveda groups food into three kinds: calming (sattvic), stimulating (rajasic) '
+                'and heavy (tamasic), as described in the Bhagavad Gita (17.8-10). Traditions differ on some foods; '
+                'this list is still being checked by an Ayurvedic practitioner.'),
             actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
           ),
         ),
@@ -107,7 +109,7 @@ class GunaBar extends StatelessWidget {
 
 /// Today's guna balance, highlighted, with what the next meal should lean toward.
 class GunaCard extends StatelessWidget {
-  const GunaCard({super.key, required this.balance, this.title = 'Sattva · Rajas · Tamas today', this.onSuggest});
+  const GunaCard({super.key, required this.balance, this.title = "Today's food balance", this.onSuggest});
   final GunaBalance balance;
   final String title;
   final VoidCallback? onSuggest;
@@ -144,7 +146,7 @@ class GunaCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('For your next meal', style: theme.textTheme.labelLarge),
+                  Text('Next meal tip', style: theme.textTheme.labelLarge),
                   Text(balance.nextAim),
                 ]),
               ),

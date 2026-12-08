@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'auth_service.dart';
 import 'models.dart';
+import 'store.dart';
 
 class ApiException implements Exception {
   ApiException(this.message);
@@ -18,11 +20,19 @@ class LlmUnavailable implements Exception {
 }
 
 class Api {
-  Api(this.baseUrl, [this.token = '']);
+  Api(this.baseUrl, [this.token = '', this.bearer]);
   final String baseUrl;
   final String token;
+  final String? bearer;
 
-  Map<String, String> get _headers => {'Content-Type': 'application/json', if (token.isNotEmpty) 'X-App-Token': token};
+  /// The app's backend, signed in as the current user.
+  factory Api.of(Store s) => Api(s.apiUrl, s.apiToken, AuthService.accessToken);
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        if (token.isNotEmpty) 'X-App-Token': token,
+        if (bearer != null) 'Authorization': 'Bearer $bearer',
+      };
 
   Future<Map<String, dynamic>?> capabilities() async {
     try {
@@ -41,14 +51,13 @@ class Api {
           .post(Uri.parse('$baseUrl$path'), headers: _headers, body: jsonEncode(body))
           .timeout(timeout);
     } catch (e) {
-      throw ApiException('Could not reach the AyurvedaMitra server at $baseUrl. '
-          'Start the backend (and run adb reverse), or change the server address in Profile.');
+      throw ApiException('Could not reach AyurvedaMitra. Please check your internet connection and try again.');
     }
     if (r.statusCode == 503 || r.statusCode == 502) {
       throw LlmUnavailable((jsonDecode(r.body) as Map)['detail']?.toString() ?? 'unavailable');
     }
     if (r.statusCode == 401) {
-      throw ApiException('The server refused the app token. Check "App token" in Profile matches the server.');
+      throw ApiException('Please sign in again (Me → Account) to get suggestions.');
     }
     if (r.statusCode != 200) throw ApiException('Server error ${r.statusCode}: ${r.body}');
     return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
@@ -57,7 +66,7 @@ class Api {
   Future<Map<String, dynamic>> recommend(
           Profile profile, List<MealLog> meals, Map<String, Food> foods, DateTime now) =>
       _post('/recommend', {
-        'profile': profile.toJson(),
+        'profile': profile.toApiJson(),
         'meals_today': meals.map((m) => m.toApi(foods[m.foodId])).toList(),
         'now': localIso(now),
         'top_k': 3,

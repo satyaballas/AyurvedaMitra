@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ayurvedamitra/fuzzy.dart';
 import 'package:ayurvedamitra/models.dart';
+import 'package:ayurvedamitra/prakriti.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -51,5 +52,27 @@ void main() {
     final s = GunaBalance.of([MealLog(foodId: 'veg_khichdi', slot: 'lunch', servings: 1, eatenAt: t)], byId);
     expect(s.lean, 'sattvic');
     expect(GunaBalance.of([], byId).lean, 'none');
+  });
+
+  test('prakriti needs enough answers and picks a dual type when close', () {
+    expect(prakritiScores({'0': 'vata', '1': 'pitta'}), isNull);
+    final answers = {for (var i = 0; i < 10; i++) '$i': i < 5 ? 'vata' : (i < 9 ? 'pitta' : 'kapha')};
+    final scores = prakritiScores(answers)!;
+    expect(scores['vata'], 50);
+    expect(dominantDoshas(scores), ['vata', 'pitta']);
+    expect(prakritiLabel(dominantDoshas(scores)), 'Vata-Pitta');
+    expect(dominantDoshas({'vata': 70, 'pitta': 20, 'kapha': 10}), ['vata']);
+  });
+
+  test('daily targets come from age, height, weight and activity', () {
+    final p = Profile(age: 30, sex: 'male', heightCm: 175, weightKg: 70, activity: 'moderate');
+    expect(p.computeTargets(), isTrue);
+    // BMR 10*70 + 6.25*175 - 5*30 + 5 = 1648.75; x1.55 = 2555.6 -> nearest 50
+    expect(p.dailyKcal, 2550);
+    expect(p.proteinG, 70);
+    expect(Profile().computeTargets(), isFalse);
+    final round = Profile.fromJson(p.toJson());
+    expect(round.heightCm, 175);
+    expect(round.activity, 'moderate');
   });
 }

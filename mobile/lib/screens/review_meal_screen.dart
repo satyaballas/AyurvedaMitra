@@ -70,7 +70,7 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
             key: const Key('save_meal_button'),
             onPressed: _canSave ? _save : null,
             icon: const Icon(Icons.check),
-            label: Text(_canSave ? 'Add ${t.kcal.round()} kcal to ${pretty(_slot)}' : 'Resolve the items marked in red'),
+            label: Text(_canSave ? 'Add to my ${pretty(_slot)} (${t.kcal.round()} calories)' : 'Fix the dishes marked in red'),
           ),
         ),
       ),
@@ -101,7 +101,7 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
         TextButton.icon(onPressed: _addFromCatalogue, icon: const Icon(Icons.add), label: const Text('Add another dish')),
         if (t.kcal > 0) ...[
           const SizedBox(height: 8),
-          Text('This meal: ${t.kcal.round()} kcal · P ${t.protein.round()} g · C ${t.carbs.round()} g · F ${t.fat.round()} g',
+          Text('This meal: about ${t.kcal.round()} calories, ${t.protein.round()} g protein',
               style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
           MacroStrip(protein: t.protein, carbs: t.carbs, fat: t.fat),
@@ -157,7 +157,7 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
               Expanded(
                 child: Column(children: [
                   Text('${_fmt(item.servings)} × ${f.serving}', textAlign: TextAlign.center),
-                  Text('${(f.kcal * item.servings).round()} kcal · P ${(f.protein * item.servings).round()} g',
+                  Text('${(f.kcal * item.servings).round()} calories · ${(f.protein * item.servings).round()} g protein',
                       style: theme.textTheme.titleSmall),
                 ]),
               ),
@@ -233,7 +233,7 @@ class _ReviewMealScreenState extends State<ReviewMealScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
             TextField(controller: serving, decoration: const InputDecoration(labelText: 'One serving is')),
-            for (final (c, l) in [(kcal, 'Energy (kcal)'), (protein, 'Protein (g)'), (carbs, 'Carbs (g)'), (fat, 'Fat (g)')])
+            for (final (c, l) in [(kcal, 'Calories'), (protein, 'Protein (g)'), (carbs, 'Carbs (g)'), (fat, 'Fat (g)')])
               TextField(controller: c, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: l)),
             const SizedBox(height: 12),
             const Align(alignment: Alignment.centerLeft, child: Text('Guna (if you know it)')),
@@ -310,7 +310,7 @@ class _DishSearchSheetState extends State<_DishSearchSheet> {
               itemBuilder: (_, i) => ListTile(
                 leading: FoodAvatar(food: list[i], size: 40),
                 title: Text(list[i].name),
-                subtitle: Text('${list[i].serving} · ${list[i].kcal.round()} kcal'),
+                subtitle: Text('${list[i].serving} · ${list[i].kcal.round()} calories'),
                 onTap: () => Navigator.pop(context, list[i]),
               ),
             ),

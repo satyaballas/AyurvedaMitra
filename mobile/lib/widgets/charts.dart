@@ -39,7 +39,7 @@ class CalorieRing extends StatelessWidget {
         )),
         Column(mainAxisSize: MainAxisSize.min, children: [
           Text('${eaten.round()}', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
-          Text('of ${target.round()} kcal', style: Theme.of(context).textTheme.bodySmall),
+          Text('of ${target.round()} calories', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 2),
           Text(over ? '${(eaten - target).round()} over' : '${remaining.round()} left',
               style: TextStyle(fontSize: 12, color: over ? Colors.deepOrange : scheme.primary, fontWeight: FontWeight.w600)),

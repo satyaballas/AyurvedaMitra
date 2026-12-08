@@ -53,17 +53,17 @@ def triguna_balance(meals: list[MealEntry]) -> TrigunaBalance:
     shares = {k: round(v / total, 3) if total else 0.0 for k, v in kcal.items()}
     known = total - kcal["unknown"]
     if known <= 0:
-        return TrigunaBalance(**shares, lean="none", status="Nothing classified yet today.",
-                              next_meal_aim="Start with a sattvic meal: fresh, simple and mildly spiced.")
+        return TrigunaBalance(**shares, lean="none", status="Nothing added yet today.",
+                              next_meal_aim="Start with something calming (sattvic): fresh, simple and lightly spiced.")
     s, r, t = (kcal[k] / known for k in ("sattvic", "rajasic", "tamasic"))
     if s >= SATTVIC_MIN and t < TAMASIC_MAX:
-        return TrigunaBalance(**shares, lean="sattvic", status=f"Balanced: {s:.0%} of today's food was sattvic.",
-                              next_meal_aim="Keep it sattvic; a little rajasic food is fine.")
+        return TrigunaBalance(**shares, lean="sattvic", status=f"Nicely balanced: {s:.0%} of today's food was calming (sattvic).",
+                              next_meal_aim="Keep it calming and fresh. A little spicy food is fine.")
     if t >= TAMASIC_MAX:
-        return TrigunaBalance(**shares, lean="tamasic", status=f"Leans tamasic: {t:.0%} heavy, fried or meat-based.",
-                              next_meal_aim="Go light and sattvic: fresh, warm, simple food; skip fried and heavy dishes.")
-    return TrigunaBalance(**shares, lean="rajasic", status=f"Leans rajasic: {r:.0%} spicy, sour or stimulating.",
-                          next_meal_aim="Choose a calming sattvic meal: mild, fresh, less spice and onion-garlic.")
+        return TrigunaBalance(**shares, lean="tamasic", status=f"Today has been heavy (tamasic): {t:.0%} was fried, heavy or meat-based.",
+                              next_meal_aim="Eat light next: fresh, warm, simple food. Skip fried and heavy dishes.")
+    return TrigunaBalance(**shares, lean="rajasic", status=f"Today has been stimulating (rajasic): {r:.0%} was spicy, sour or strong.",
+                          next_meal_aim="Pick something calming next: mild and fresh, with less spice, onion and garlic.")
 
 
 def viruddha_rules() -> list[dict]:

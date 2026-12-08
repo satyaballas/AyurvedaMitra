@@ -37,12 +37,12 @@ class _LogMealScreenState extends State<LogMealScreen> {
   @override
   void initState() {
     super.initState();
-    Api(widget.store.apiUrl, widget.store.apiToken).capabilities().then((c) {
+    Api.of(widget.store).capabilities().then((c) {
       if (mounted) setState(() => _llm = c == null ? null : c['llm'] == true);
     });
   }
 
-  Api get _api => Api(widget.store.apiUrl, widget.store.apiToken);
+  Api get _api => Api.of(widget.store);
 
   Future<void> _review(List<DraftItem> items, {String? note}) async {
     if (items.isEmpty) {
@@ -294,7 +294,7 @@ class _DishTile extends StatelessWidget {
             const SizedBox(height: 4),
             Text(food.name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            Text('${food.kcal.round()} kcal', style: const TextStyle(fontSize: 11)),
+            Text('${food.kcal.round()} cal', style: const TextStyle(fontSize: 11)),
           ]),
         ),
       ),

@@ -6,7 +6,9 @@ import '../store.dart';
 import '../widgets/charts.dart';
 import '../widgets/food_avatar.dart';
 import '../widgets/guna.dart';
+import '../widgets/slide.dart';
 
+/// "What next": one suggestion per card; swipe to see the others. Details are one tap away, not on screen.
 class NextMealScreen extends StatefulWidget {
   const NextMealScreen({super.key, required this.store, required this.onLogged});
   final Store store;
@@ -20,7 +22,8 @@ class _NextMealScreenState extends State<NextMealScreen> {
   Map<String, dynamic>? _result;
   String? _error;
   bool _loading = false;
-  int _expanded = 0;
+  final _cards = PageController(viewportFraction: 0.9);
+  int _card = 0;
 
   @override
   void initState() {
@@ -36,12 +39,17 @@ class _NextMealScreenState extends State<NextMealScreen> {
     try {
       final now = DateTime.now();
       final meals = await widget.store.mealsOn(now);
-      final r = await Api(widget.store.apiUrl, widget.store.apiToken).recommend(widget.store.profile, meals, widget.store.foods, now);
-      if (mounted) setState(() => _result = r);
+      final r = await Api.of(widget.store).recommend(widget.store.profile, meals, widget.store.foods, now);
+      if (mounted) {
+        setState(() {
+          _result = r;
+          _card = 0;
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
-    } on LlmUnavailable catch (e) {
-      if (mounted) setState(() => _error = 'Server error: ${e.reason}');
+    } on LlmUnavailable {
+      if (mounted) setState(() => _error = 'Suggestions are not available right now. Please try again in a little while.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -50,7 +58,7 @@ class _NextMealScreenState extends State<NextMealScreen> {
   Future<void> _logThis(Map<String, dynamic> rec, String slot) async {
     await widget.store.addMeal(MealLog(foodId: rec['food_id'], slot: slot, servings: 1, eatenAt: DateTime.now()));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Logged ${rec['name']} for ${pretty(slot)}')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Added ${rec['name']} to your ${pretty(slot)}')));
     widget.onLogged();
   }
 
@@ -61,8 +69,8 @@ class _NextMealScreenState extends State<NextMealScreen> {
       return const Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
         CircularProgressIndicator(),
-        SizedBox(height: 12),
-        Text('Balancing today\'s meals, your profile and the season...'),
+        SizedBox(height: 16),
+        Text('Finding good choices for you...', style: TextStyle(fontSize: 17)),
       ]));
     }
     if (_error != null) {
@@ -72,8 +80,8 @@ class _NextMealScreenState extends State<NextMealScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Text('📡', style: TextStyle(fontSize: 48)),
             const SizedBox(height: 12),
-            Text(_error!, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
+            Text(_error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
+            const SizedBox(height: 16),
             FilledButton(onPressed: _ask, child: const Text('Try again')),
           ]),
         ),
@@ -83,50 +91,72 @@ class _NextMealScreenState extends State<NextMealScreen> {
     if (r == null) return const SizedBox();
     final recs = r['recommendations'] as List;
     final slot = r['slot'] as String;
-    final remaining = (r['remaining']['kcal'] as num).toDouble();
-    final target = (r['targets']['kcal'] as num).toDouble();
-    return RefreshIndicator(
-      onRefresh: _ask,
-      child: ListView(padding: const EdgeInsets.all(16), children: [
-        Row(children: [
+    final balance = r['triguna_today'] == null ? null : GunaBalance.fromApi(Map<String, dynamic>.from(r['triguna_today']));
+    final remaining = (r['remaining']['kcal'] as num).round();
+
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+        child: Row(children: [
           Text(slotEmoji[slot]!, style: const TextStyle(fontSize: 36)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('For your ${pretty(slot)}', style: theme.textTheme.headlineSmall),
-              Text('Season: ${pretty(r['season'])} · aim for ~${(r['slot_kcal_target'] as num).round()} kcal',
-                  style: theme.textTheme.bodyMedium),
+              Text('Ideas for your ${pretty(slot)}', style: theme.textTheme.headlineSmall),
+              Text('About ${(r['slot_kcal_target'] as num).round()} calories would be right. '
+                  '${remaining > 0 ? '$remaining left today.' : ''}', style: theme.textTheme.bodyMedium),
             ]),
           ),
           IconButton(onPressed: _ask, icon: const Icon(Icons.refresh), tooltip: 'Ask again'),
+          IconButton(onPressed: () => _howSheet(r), icon: const Icon(Icons.info_outline), tooltip: 'How we chose'),
         ]),
-        const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: LinearProgressIndicator(
-              value: target <= 0 ? 0 : ((target - remaining) / target).clamp(0.0, 1.0), minHeight: 10),
+      ),
+      if (balance != null && balance.lean != 'none')
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: _BalanceTip(balance: balance),
         ),
-        Text('${(target - remaining).round()} of ${target.round()} kcal eaten today · ${remaining.round()} left',
-            style: theme.textTheme.bodySmall),
-        const SizedBox(height: 12),
-        if (r['triguna_today'] != null)
-          GunaCard(balance: GunaBalance.fromApi(Map<String, dynamic>.from(r['triguna_today'])), title: 'Today so far'),
-        const SizedBox(height: 4),
-        for (final (i, rec) in recs.indexed)
-          _RecCard(
-            rank: i + 1,
-            rec: rec,
-            food: widget.store.foods[rec['food_id']],
-            expanded: _expanded == i,
-            onToggle: () => setState(() => _expanded = _expanded == i ? -1 : i),
-            onLog: () => _logThis(rec, slot),
-          ),
-        if ((r['excluded_count'] as num) > 0)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            leading: const Icon(Icons.block, color: Colors.red),
-            title: Text('${r['excluded_count']} dishes left out for you'),
-            children: [
+      const SizedBox(height: 8),
+      Expanded(
+        child: recs.isEmpty
+            ? const Center(child: Text('No dishes fit right now. Check your food habits in "Me".'))
+            : PageView(
+                controller: _cards,
+                onPageChanged: (i) => setState(() => _card = i),
+                children: [
+                  for (final (i, rec) in recs.indexed)
+                    _SuggestionCard(
+                      rank: i + 1,
+                      rec: rec,
+                      food: widget.store.foods[rec['food_id']],
+                      onLog: () => _logThis(rec, slot),
+                    ),
+                ],
+              ),
+      ),
+      if (recs.length > 1) ...[
+        StepDots(count: recs.length, index: _card),
+        Text('Swipe to see other ideas', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
+      ],
+      const SizedBox(height: 8),
+    ]);
+  }
+
+  void _howSheet(Map<String, dynamic> r) => showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (ctx) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          builder: (ctx, scroll) => ListView(controller: scroll, padding: const EdgeInsets.all(16), children: [
+            Text('How we chose', style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            const Text('We look at what you have eaten today, how much you still need, your body type, the season '
+                'and your food habits. Foods you are allergic to or do not eat are never suggested.'),
+            if ((r['excluded_count'] as num) > 0) ...[
+              const SizedBox(height: 12),
+              Text('Left out for you (${r['excluded_count']})', style: Theme.of(ctx).textTheme.titleMedium),
               for (final e in r['excluded_sample'] as List)
                 ListTile(
                   dense: true,
@@ -135,136 +165,149 @@ class _NextMealScreenState extends State<NextMealScreen> {
                   subtitle: Text(e['reason']),
                 ),
             ],
-          ),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          leading: const Icon(Icons.account_tree_outlined),
-          title: Text('How this was worked out'
-              '${(r['validation']['passed'] as bool) ? '' : ' (validator fixed issues)'}'),
-          children: [
-            for (final (i, t) in (r['trace'] as List).indexed)
-              ListTile(
-                dense: true,
-                leading: CircleAvatar(radius: 12, child: Text('${i + 1}', style: const TextStyle(fontSize: 11))),
-                title: Text(t, style: theme.textTheme.bodySmall),
-              ),
-            for (final t in r['validation']['issues'] as List)
-              ListTile(dense: true, leading: const Icon(Icons.shield_outlined), title: Text(t)),
-          ],
+            const SizedBox(height: 12),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Step by step (technical)'),
+              children: [for (final t in r['trace'] as List) ListTile(dense: true, title: Text(t))],
+            ),
+            const SizedBox(height: 8),
+            Text(r['disclaimer'], style: Theme.of(ctx).textTheme.bodySmall),
+          ]),
         ),
-        const SizedBox(height: 8),
-        Text(r['disclaimer'], style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
+      );
+}
+
+class _BalanceTip extends StatelessWidget {
+  const _BalanceTip({required this.balance});
+  final GunaBalance balance;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = gunaInfo[balance.lean]?.color ?? Colors.green;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(children: [
+        Text(gunaInfo[balance.lean]?.emoji ?? '🌿', style: const TextStyle(fontSize: 24)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(balance.status, style: TextStyle(fontWeight: FontWeight.w600, color: color)),
+            Text(balance.nextAim),
+          ]),
+        ),
       ]),
     );
   }
 }
 
-class _RecCard extends StatelessWidget {
-  const _RecCard({
-    required this.rank,
-    required this.rec,
-    required this.food,
-    required this.expanded,
-    required this.onToggle,
-    required this.onLog,
-  });
+class _SuggestionCard extends StatelessWidget {
+  const _SuggestionCard({required this.rank, required this.rec, required this.food, required this.onLog});
   final int rank;
   final Map<String, dynamic> rec;
   final Food? food;
-  final bool expanded;
-  final VoidCallback onToggle, onLog;
+  final VoidCallback onLog;
+
+  /// Short, plain reasons from the numbers and rules the backend actually used.
+  List<String> _reasons() {
+    final parts = Map<String, dynamic>.from(rec['score_parts']);
+    final rules = (rec['matched_rules'] as List).cast<Map>();
+    return [
+      if ((parts['nutrition_fit'] as num) >= 1.2) 'The right amount of food for this meal.',
+      if ((parts['protein'] as num) >= 0.6) 'Gives you good protein.',
+      if (rec['triguna'] == 'sattvic') 'A calming (sattvic) choice.',
+      for (final r in rules.where((r) => (r['weight'] as num) > 0).take(2)) r['text'] as String,
+      if ((parts['already_eaten_today'] as num) < 0) 'You already had this today, so it is lower on the list.',
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final n = rec['nutrition'];
-    final rules = rec['matched_rules'] as List;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onToggle,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final rules = (rec['matched_rules'] as List).cast<Map>();
+    final cautions = rules.where((r) => (r['weight'] as num) < 0).map((r) => r['text'] as String).take(2).toList();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Card(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Stack(clipBehavior: Clip.none, children: [
-                FoodAvatar(food: food, size: 64),
-                Positioned(
-                  left: -6,
-                  top: -6,
-                  child: CircleAvatar(
-                      radius: 11, backgroundColor: theme.colorScheme.primary,
-                      child: Text('$rank', style: const TextStyle(fontSize: 11, color: Colors.white))),
-                ),
-              ]),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(rec['name'], style: theme.textTheme.titleMedium),
-                  Text(rec['serving'], style: theme.textTheme.bodySmall),
-                  const SizedBox(height: 4),
-                  GunaBadge(rec['triguna'] as String?, reason: rec['triguna_reason'] ?? ''),
-                  const SizedBox(height: 4),
-                  Wrap(spacing: 10, children: [
-                    _stat('🔥', '${(n['kcal'] as num).round()} kcal'),
-                    _stat('💪', '${(n['protein_g'] as num).round()} g protein'),
-                  ]),
+              Pill(rank == 1 ? 'Best choice' : 'Idea $rank', color: theme.colorScheme.primary),
+              const Spacer(),
+              GunaBadge(rec['triguna'] as String?, reason: rec['triguna_reason'] ?? ''),
+            ]),
+            const SizedBox(height: 12),
+            Center(child: FoodAvatar(food: food, size: 110)),
+            const SizedBox(height: 12),
+            Text(rec['name'], textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+            Text(rec['serving'], textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: 6),
+            Text('🔥 ${(n['kcal'] as num).round()} calories   💪 ${(n['protein_g'] as num).round()} g protein',
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 14),
+            Text('Why this is good for you', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            for (final reason in _reasons())
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('✅ '),
+                  Expanded(child: Text(reason, style: const TextStyle(fontSize: 15))),
                 ]),
               ),
-              Icon(expanded ? Icons.expand_less : Icons.expand_more),
-            ]),
-            const SizedBox(height: 8),
-            MacroStrip(
-                protein: (n['protein_g'] as num).toDouble(),
-                carbs: (n['carbs_g'] as num).toDouble(),
-                fat: (n['fat_g'] as num).toDouble()),
-            if (expanded) ...[
-              const SizedBox(height: 10),
-              Text(rec['explanation']),
-              if (rec['explanation_source'] == 'template')
-                Text('Standard explanation (AI explanations need Claude on the server).', style: theme.textTheme.bodySmall),
-              const SizedBox(height: 10),
-              Text('Why it ranked here', style: theme.textTheme.labelLarge),
-              const SizedBox(height: 4),
-              ScoreBreakdown(parts: Map<String, dynamic>.from(rec['score_parts'])),
-              if (rules.isNotEmpty) ...[
+            for (final c in cautions)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('💡 '),
+                  Expanded(child: Text(c, style: const TextStyle(fontSize: 15))),
+                ]),
+              ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              onPressed: onLog,
+              icon: const Icon(Icons.check),
+              label: const Text('I ate this', style: TextStyle(fontSize: 17)),
+            ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('More details'),
+              children: [
+                MacroStrip(
+                    protein: (n['protein_g'] as num).toDouble(),
+                    carbs: (n['carbs_g'] as num).toDouble(),
+                    fat: (n['fat_g'] as num).toDouble()),
+                const SizedBox(height: 10),
+                ScoreBreakdown(parts: Map<String, dynamic>.from(rec['score_parts'])),
                 const SizedBox(height: 8),
-                Text('Ayurvedic rules (tap for source)', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 4),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   for (final rule in rules)
                     ActionChip(
-                      avatar: Icon(
-                          (rule['weight'] as num) >= 0 ? Icons.thumb_up_alt_outlined : Icons.do_not_disturb_on_outlined,
-                          size: 16, color: (rule['weight'] as num) >= 0 ? Colors.green : Colors.red),
                       label: Text(rule['id']),
                       onPressed: () => showDialog(
                         context: context,
                         builder: (ctx) => AlertDialog(
                           title: Text(rule['id']),
-                          content: Text('${rule['text']}\n\n📖 ${rule['source']}\n\nStatus: ${rule['review_status']} '
-                              '(pending practitioner review)'),
+                          content: Text('${rule['text']}\n\n📖 ${rule['source']}\n\n'
+                              'Still being checked by an Ayurvedic practitioner.'),
                           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
                         ),
                       ),
                     ),
                 ]),
               ],
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonalIcon(onPressed: onLog, icon: const Icon(Icons.check), label: const Text('I ate this')),
-              ),
-            ],
+            ),
           ]),
         ),
       ),
     );
   }
-
-  Widget _stat(String emoji, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(emoji),
-        const SizedBox(width: 3),
-        Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
-      ]);
 }

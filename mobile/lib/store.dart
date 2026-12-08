@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'config.dart';
 import 'models.dart';
 
 /// On-device storage: the food catalogue, your own dishes and meal logs live in SQLite, so logging
@@ -18,18 +19,16 @@ class Store {
   final SharedPreferences _prefs;
   final Map<String, Food> foods;
 
-  // Reaches the PC's backend through `adb reverse tcp:8000 tcp:8000` (USB, wireless debugging or emulator).
-  // Without adb, set the PC's LAN address in Profile -> Server.
-  static const defaultApiUrl = 'http://127.0.0.1:8000';
 
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'ayurvedamitra.db'),
-      version: 2,
+      version: 3,
       onCreate: (db, _) async {
         await db.execute('CREATE TABLE foods (id TEXT PRIMARY KEY, json TEXT NOT NULL)');
         await db.execute('CREATE TABLE meals (id INTEGER PRIMARY KEY AUTOINCREMENT, food_id TEXT NOT NULL, '
-            'slot TEXT NOT NULL, servings REAL NOT NULL, eaten_at TEXT NOT NULL, photo_path TEXT)');
+            'slot TEXT NOT NULL, servings REAL NOT NULL, eaten_at TEXT NOT NULL, photo_path TEXT, '
+            'uid TEXT, synced INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0)');
         await db.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)');
         await db.execute('CREATE TABLE custom_foods (id TEXT PRIMARY KEY, json TEXT NOT NULL)');
       },
@@ -37,6 +36,14 @@ class Store {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE meals ADD COLUMN photo_path TEXT');
           await db.execute('CREATE TABLE custom_foods (id TEXT PRIMARY KEY, json TEXT NOT NULL)');
+        }
+        if (oldVersion < 3) {
+          await db.execute('ALTER TABLE meals ADD COLUMN uid TEXT');
+          await db.execute('ALTER TABLE meals ADD COLUMN synced INTEGER NOT NULL DEFAULT 0');
+          await db.execute('ALTER TABLE meals ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
+          for (final r in await db.query('meals', columns: ['id'])) {
+            await db.update('meals', {'uid': newUid()}, where: 'id = ?', whereArgs: [r['id']]);
+          }
         }
       },
     );
@@ -80,13 +87,44 @@ class Store {
     return f;
   }
 
-  Future<void> addMeal(MealLog m) => _db.insert('meals', m.toDb());
+  /// Called after local changes so they can be copied online (set by the sync service).
+  void Function()? onChanged;
 
-  Future<void> deleteMeal(int id) => _db.delete('meals', where: 'id = ?', whereArgs: [id]);
+  Future<void> addMeal(MealLog m) async {
+    await _db.insert('meals', m.toDb());
+    onChanged?.call();
+  }
+
+  /// Soft delete, so the deletion can be copied online too.
+  Future<void> deleteMeal(int id) async {
+    await _db.update('meals', {'deleted': 1, 'synced': 0}, where: 'id = ?', whereArgs: [id]);
+    onChanged?.call();
+  }
+
+  /// Rows not yet copied online (including deletions).
+  Future<List<Map<String, Object?>>> unsyncedMeals() => _db.query('meals', where: 'synced = 0');
+
+  Future<void> markSynced(List<String> uids) async {
+    for (final u in uids) {
+      await _db.update('meals', {'synced': 1}, where: 'uid = ?', whereArgs: [u]);
+    }
+  }
+
+  /// Add meals downloaded from the online copy, skipping ones this phone already has.
+  Future<int> importMeals(List<MealLog> meals) async {
+    var added = 0;
+    for (final m in meals) {
+      final have = await _db.query('meals', columns: ['id'], where: 'uid = ?', whereArgs: [m.uid]);
+      if (have.isNotEmpty) continue;
+      await _db.insert('meals', {...m.toDb(), 'synced': 1});
+      added++;
+    }
+    return added;
+  }
 
   Future<List<MealLog>> mealsBetween(DateTime start, DateTime end) async {
     final rows = await _db.query('meals',
-        where: 'eaten_at >= ? AND eaten_at < ?',
+        where: 'eaten_at >= ? AND eaten_at < ? AND deleted = 0',
         whereArgs: [start.toIso8601String(), end.toIso8601String()],
         orderBy: 'eaten_at');
     return rows.map(MealLog.fromDb).toList();
@@ -120,15 +158,29 @@ class Store {
     return s == null ? Profile() : Profile.fromJson(jsonDecode(s) as Map<String, dynamic>);
   }
 
-  Future<void> saveProfile(Profile p) => _prefs.setString('profile', p.encode());
+  Future<void> saveProfile(Profile p, {bool fromCloud = false}) async {
+    if (!fromCloud) p.updatedAt = DateTime.now().toUtc().toIso8601String();
+    await _prefs.setString('profile', p.encode());
+    if (!fromCloud) onProfileChanged?.call();
+  }
+
+  void Function()? onProfileChanged;
 
   bool get hasProfile => _prefs.containsKey('profile');
 
-  String get apiUrl => _prefs.getString('api_url') ?? defaultApiUrl;
+  // Developer overrides (hidden menu). Normal users always use the built-in AppConfig.apiUrl.
+  String get apiUrl => _prefs.getString('api_url') ?? AppConfig.apiUrl;
+  bool get hasApiOverride => _prefs.containsKey('api_url');
 
-  Future<void> setApiUrl(String url) => _prefs.setString('api_url', url.trim().replaceAll(RegExp(r'/+$'), ''));
+  Future<void> setApiUrl(String? url) async {
+    final u = url?.trim().replaceAll(RegExp(r'/+$'), '') ?? '';
+    u.isEmpty ? await _prefs.remove('api_url') : await _prefs.setString('api_url', u);
+  }
 
-  /// Shared secret sent as X-App-Token; must match AYURVEDAMITRA_APP_TOKEN on the server (empty = none).
   String get apiToken => _prefs.getString('api_token') ?? '';
   Future<void> setApiToken(String t) => _prefs.setString('api_token', t.trim());
+
+  /// The user chose to use the app without an account.
+  bool get skippedSignIn => _prefs.getBool('skipped_sign_in') ?? false;
+  Future<void> setSkippedSignIn(bool v) => _prefs.setBool('skipped_sign_in', v);
 }

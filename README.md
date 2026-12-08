@@ -110,6 +110,21 @@ The repo root is set up for Vercel's FastAPI support: the root `app.py` exposes 
 
 On Vercel the recommendation log is written to `/tmp` and is lost between cold starts; it is a debugging aid only.
 
+## 5. Sign-in and online history (Supabase)
+
+People sign in with their email and a one-time code (no password). Their profile, Prakriti answers and a compact meal history (one small row per dish, no photos) are copied to Supabase, so they come back on a new phone. The phone keeps working offline and copies changes when it can.
+
+1. Create a free project at supabase.com (region: Mumbai).
+2. In **SQL Editor**, run `supabase/schema.sql`. Row-level security means each person sees only their own rows.
+3. In **Authentication → Emails → Templates**, make the *Magic Link* and *Confirm signup* emails include `{{ .Token }}` (the code).
+4. Add `SUPABASE_URL` and `SUPABASE_ANON_KEY` to Vercel's environment variables. The backend then accepts signed-in users (it checks each session with Supabase), so the app needs no shared token.
+5. Copy `mobile/app_config.example.json` to `mobile/app_config.json` (git-ignored), fill in the same two values, and build:
+   ```powershell
+   flutter build apk --release --dart-define-from-file=app_config.json
+   ```
+
+Without these values the app runs fully on the phone, with no sign-in. Server settings never appear in the app; for testing, tap the line at the bottom of **Me** seven times.
+
 ## Data status
 
 - **Nutrition (`data/foods.json`)**

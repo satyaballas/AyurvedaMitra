@@ -55,10 +55,10 @@ class _TrendsScreenState extends State<TrendsScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('Your week', style: theme.textTheme.headlineSmall),
+        Text('My week', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 8),
         Row(children: [
-          _StatTile(emoji: '🔥', value: '${avg.round()}', label: 'avg kcal / logged day'),
+          _StatTile(emoji: '🔥', value: '${avg.round()}', label: 'calories a day (average)'),
           const SizedBox(width: 8),
           _StatTile(emoji: '🎯', value: '$daysOnTarget/${logged.length}', label: 'days within 10% of target'),
           const SizedBox(width: 8),
@@ -95,7 +95,7 @@ class _TrendsScreenState extends State<TrendsScreen> {
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_label(selDay), style: theme.textTheme.titleMedium),
-              Text('${sel.kcal.round()} kcal · P ${sel.protein.round()} g · C ${sel.carbs.round()} g · F ${sel.fat.round()} g'),
+              Text('About ${sel.kcal.round()} calories, ${sel.protein.round()} g protein'),
               const SizedBox(height: 6),
               MacroStrip(protein: sel.protein, carbs: sel.carbs, fat: sel.fat),
               const SizedBox(height: 10),
@@ -108,7 +108,7 @@ class _TrendsScreenState extends State<TrendsScreen> {
                   leading: FoodAvatar(food: store.foods[m.foodId], photoPath: m.photoPath, size: 40),
                   title: Text(store.foods[m.foodId]?.name ?? m.foodId),
                   subtitle: Text('${slotEmoji[m.slot]} ${pretty(m.slot)} · ${m.servings} serving'),
-                  trailing: Text('${((store.foods[m.foodId]?.kcal ?? 0) * m.servings).round()} kcal'),
+                  trailing: Text('${((store.foods[m.foodId]?.kcal ?? 0) * m.servings).round()} cal'),
                 ),
             ]),
           ),
