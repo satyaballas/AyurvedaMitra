@@ -61,10 +61,25 @@ class AppGate extends StatefulWidget {
 }
 
 class _AppGateState extends State<AppGate> {
+  StreamSubscription<dynamic>? _auth;
+  bool _wasSignedIn = AuthService.signedIn;
+
   @override
   void initState() {
     super.initState();
     if (AuthService.signedIn) unawaited(widget.sync.syncAll().then((_) => mounted ? setState(() {}) : null));
+    // Tapping the link in the sign-in email opens the app and signs in here.
+    _auth = AuthService.changes?.listen((_) {
+      final now = AuthService.signedIn;
+      if (now && !_wasSignedIn) unawaited(_afterSignIn());
+      _wasSignedIn = now;
+    });
+  }
+
+  @override
+  void dispose() {
+    _auth?.cancel();
+    super.dispose();
   }
 
   Future<void> _afterSignIn() async {

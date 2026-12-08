@@ -75,7 +75,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   title: 'Welcome to AyurvedaMitra',
                   subtitle: 'Your friendly guide to balanced Indian meals, the Ayurvedic way.\n\n'
                       'Sign in with your email so your profile and meal history are kept safe, even if you change phones.',
-                  nextLabel: _busy ? 'Sending...' : 'Send me a code',
+                  nextLabel: _busy ? 'Sending...' : 'Email me a sign-in link',
                   onNext: _busy || !_emailOk ? null : _send,
                   secondary: TextButton(onPressed: widget.onSkip, child: const Text('Use without an account')),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -94,7 +94,9 @@ class _SignInScreenState extends State<SignInScreen> {
                 Slide(
                   emoji: '📬',
                   title: 'Check your email',
-                  subtitle: 'We sent a code to ${_email.text.trim()}.\nType it below.',
+                  subtitle: 'We sent an email to ${_email.text.trim()}.\n\n'
+                      'Open it on this phone and tap "Log In" — the app opens and signs you in.\n\n'
+                      'If the email shows a number code instead, type it below.',
                   nextLabel: _busy ? 'Checking...' : 'Sign in',
                   onNext: _busy || !_codeOk ? null : _verify,
                   secondary: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -107,7 +109,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             },
                       child: const Text('Change email'),
                     ),
-                    TextButton(onPressed: _busy ? null : _send, child: const Text('Send a new code')),
+                    TextButton(onPressed: _busy ? null : _send, child: const Text('Send again')),
                   ]),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     TextField(

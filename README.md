@@ -112,11 +112,12 @@ On Vercel the recommendation log is written to `/tmp` and is lost between cold s
 
 ## 5. Sign-in and online history (Supabase)
 
-People sign in with their email and a one-time code (no password). Their profile, Prakriti answers and a compact meal history (one small row per dish, no photos) are copied to Supabase, so they come back on a new phone. The phone keeps working offline and copies changes when it can.
+People sign in with their email, no password: they tap the link in the sign-in email on their phone, and the app opens signed in. Their profile, Prakriti answers and a compact meal history (one small row per dish, no photos) are copied to Supabase, so they come back on a new phone. The phone keeps working offline and copies changes when it can.
 
-1. Create a free project at supabase.com (region: Mumbai).
-2. In **SQL Editor**, run `supabase/schema.sql`. Row-level security means each person sees only their own rows.
-3. In **Authentication → Emails → Templates**, make the *Magic Link* and *Confirm signup* emails include `{{ .Token }}` (the code).
+1. Create a free project at supabase.com (region: Asia-Pacific).
+2. In **SQL Editor**, run `supabase/schema.sql`. Row-level security means each person sees only their own rows, and the anonymous role has no access.
+3. In **Authentication → URL Configuration**, set the Site URL and add a Redirect URL: `com.ayurvedamitra.ayurvedamitra://login-callback`. This is what makes the email link open the app.
+   - Optional: to send a typed code instead, connect your own email service (**Emails → SMTP Settings**) and add `{{ .Token }}` to the *Magic link* email. The app accepts 6-10 digit codes too. Supabase's built-in email sends only a few emails per hour.
 4. Add `SUPABASE_URL` and `SUPABASE_ANON_KEY` to Vercel's environment variables. The backend then accepts signed-in users (it checks each session with Supabase), so the app needs no shared token.
 5. Copy `mobile/app_config.example.json` to `mobile/app_config.json` (git-ignored), fill in the same two values, and build:
    ```powershell

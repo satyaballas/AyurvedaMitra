@@ -26,6 +26,10 @@ create index if not exists meals_user_time on public.meals (user_id, eaten_at de
 alter table public.profiles enable row level security;
 alter table public.meals enable row level security;
 
+-- Only signed-in users reach these tables through the API; the anonymous role gets nothing.
+revoke all on public.profiles, public.meals from anon;
+grant select, insert, update, delete on public.profiles, public.meals to authenticated;
+
 drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
