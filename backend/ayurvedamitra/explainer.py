@@ -15,6 +15,21 @@ log = logging.getLogger(__name__)
 MODEL = os.environ.get("AYURVEDAMITRA_MODEL", "claude-haiku-5-5")
 
 
+def api_key() -> str | None:
+    """The Claude key, read from AA_KEY (ANTHROPIC_API_KEY still works as a fallback)."""
+    return os.environ.get("AA_KEY") or os.environ.get("ANTHROPIC_API_KEY") or None
+
+
+def claude_client(timeout: float):
+    """Anthropic client using AA_KEY when set; otherwise the SDK's own lookup (env token or `ant auth login`)."""
+    import anthropic
+
+    key = api_key()
+    if key:
+        return anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=1)
+    return anthropic.Anthropic(timeout=timeout, max_retries=1)
+
+
 def cheap_request(**kwargs) -> dict:
     """Shared low-cost settings: no thinking, low effort, structured JSON output."""
     return {"model": MODEL, "thinking": {"type": "disabled"}, **kwargs}
@@ -78,9 +93,7 @@ def template_explanation(item: dict, slot: str, slot_kcal_target: float) -> str:
 
 def llm_explanations(context: dict) -> dict[str, dict]:
     """Ask Claude for explanations. Returns {food_id: {text, rule_ids}}. Raises on any failure."""
-    import anthropic
-
-    client = anthropic.Anthropic(timeout=45.0, max_retries=1)
+    client = claude_client(timeout=45.0)
     response = client.messages.create(**cheap_request(
         max_tokens=1200,
         system=SYSTEM,

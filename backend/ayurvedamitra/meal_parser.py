@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 from .catalogue import load_foods
-from .explainer import MODEL, cheap_request
+from .explainer import MODEL, api_key, cheap_request, claude_client
 from .schemas import CustomFood, ParsedItem, ParseResponse
 
 SYSTEM = """You identify what someone ate, for an Indian meal-logging app.
@@ -78,7 +78,7 @@ def llm_available() -> bool:
     """Credentials the Anthropic SDK would pick up: an env key/token or an `ant auth login` profile."""
     if os.environ.get("AYURVEDAMITRA_USE_LLM", "1") == "0":
         return False
-    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+    if api_key() or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
         return True
     return (Path.home() / ".config" / "anthropic").is_dir()
 
@@ -92,9 +92,7 @@ def _catalogue_text() -> str:
 def _call(content: list[dict]) -> dict:
     if not llm_available():
         raise LLMUnavailable("No Claude credentials on the server")
-    import anthropic
-
-    client = anthropic.Anthropic(timeout=60.0, max_retries=1)
+    client = claude_client(timeout=60.0)
     response = client.messages.create(**cheap_request(
         max_tokens=1500,
         system=[{"type": "text", "text": SYSTEM},

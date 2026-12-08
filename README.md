@@ -39,7 +39,7 @@ Meal logging and daily totals work **offline**: the catalogue is bundled into th
 | Python 3.10+ | `python --version` |
 | Flutter SDK (stable) | Installed at `C:\flutter`. Add `C:\flutter\bin` to PATH. |
 | Android Studio + SDK | SDK at `%LOCALAPPDATA%\Android\Sdk`, with an emulator (for example `Pixel_8`). |
-| Claude API access (optional) | Run `ant auth login`, or put `ANTHROPIC_API_KEY` in `backend/.env`. Without it the app still works, with template explanations. |
+| Claude API access (optional) | Run `ant auth login`, or put `AA_KEY` (your Claude API key) in `backend/.env`. Without it the app still works, with template explanations. |
 
 ## 1. Run the backend
 
@@ -47,7 +47,7 @@ Meal logging and daily totals work **offline**: the catalogue is bundled into th
 cd app\backend
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-copy .env.example .env    # then add ANTHROPIC_API_KEY, or use `ant auth login`
+copy .env.example .env    # then add AA_KEY, or use `ant auth login`
 .venv\Scripts\python -m uvicorn ayurvedamitra.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -59,7 +59,7 @@ Settings in `backend/.env`:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | (none) | Claude API key. Not needed after `ant auth login`. |
+| `AA_KEY` | (none) | Claude API key (the old name `ANTHROPIC_API_KEY` also works). Not needed after `ant auth login`. |
 | `AYURVEDAMITRA_MODEL` | `claude-haiku-5-5` | Model for meal parsing, photo recognition and (optional) explanations |
 | `AYURVEDAMITRA_LLM_EXPLAIN` | `0` | Set to `1` to have Claude write suggestion explanations (one extra call per Suggest refresh) |
 | `AYURVEDAMITRA_USE_LLM` | `1` | Set to `0` to never call Claude (offline matching, template explanations) |
@@ -103,7 +103,7 @@ The repo root is set up for Vercel's FastAPI support: the root `app.py` exposes 
    ```
 2. At vercel.com, sign in with GitHub, then **Add New → Project → AyurvedaMitra**. Leave **Root Directory** empty (the repo root). The framework preset will be FastAPI.
 3. Under **Environment Variables**, add:
-   - `ANTHROPIC_API_KEY`: your Claude key.
+   - `AA_KEY`: your Claude key.
    - `AYURVEDAMITRA_APP_TOKEN`: the token from step 1. **Required.** Without it, anyone who finds the URL can use your Claude key.
 4. Deploy, then open `https://<project>.vercel.app/health`. It should show `{"status":"ok"}`.
 5. In the app, go to **Profile**, set **Backend address** to `https://<project>.vercel.app` and **App token** to the token, then tap **Test**.
