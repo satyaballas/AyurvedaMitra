@@ -4,8 +4,18 @@ AyurvedaMitra is a hobby Android app that suggests your next meal, grounded in A
 
 This app is separate from the Master's research. It reuses the domain ideas but not the evaluation design.
 
-> General wellness suggestions only, not medical advice. Prakriti is **self-reported**; the app never assesses it.
+> General wellness suggestions only, not medical advice. Prakriti is an **estimate from a short self-assessment questionnaire**, not a diagnosis.
 > The nutrition values and Ayurvedic rules in `data/` are **drafts**. See [Data status](#data-status).
+
+## Screenshots
+
+| Today | Food balance (Triguna) | What next |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/CalorieIntake.jpeg" width="240" alt="Today: calories eaten and left"> | <img src="docs/screenshots/AyurvedaBalance.jpeg" width="240" alt="Calming, stimulating and heavy balance with a next-meal tip"> | <img src="docs/screenshots/NextMealSuggestion.jpeg" width="240" alt="Next meal suggestion with reasons"> |
+
+| Add a meal | Protein, carbs and fat | Six tastes | My week |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/AddMeal.jpeg" width="180" alt="Add a meal by text, photo or tapping a dish"> | <img src="docs/screenshots/ProteinTrack.jpeg" width="180" alt="What your food was made of"> | <img src="docs/screenshots/TasteTracker.jpeg" width="180" alt="Six tastes chart"> | <img src="docs/screenshots/WeeklyReport.jpeg" width="180" alt="Weekly energy and protein"> |
 
 ## Layout
 
@@ -15,6 +25,7 @@ app/
   backend/         Python FastAPI + LangGraph service
   mobile/          Flutter Android app (catalogue + meal log in on-device SQLite)
   tools/           sync_data.ps1: copies data/foods.json into mobile/assets
+  docs/screenshots app screenshots used in this README
 ```
 
 ## How a suggestion is made
